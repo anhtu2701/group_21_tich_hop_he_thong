@@ -40,14 +40,15 @@ lms/             subscriber thêm sau
 scripts/         tạo tải, đối chiếu, gây lỗi
 infra/           cấu hình hạ tầng
 monitoring/      Prometheus và Grafana
-docs/            hợp đồng, báo cáo, minh chứng
+docs/            thiết kế, hợp đồng, báo cáo, minh chứng
 plans/           kế hoạch chi tiết từng task Jira
 ```
 
 ## Bắt đầu làm việc
 
 1. Đọc `AGENTS.md`.
-2. Đọc `docs/contracts.md`.
-3. Mở `plans/README.md`, chọn task không còn bị chặn.
+2. Đọc `docs/design.md` để nắm kiến trúc và luồng chạy.
+3. Đọc `docs/contracts.md`.
+4. Mở `plans/README.md`, chọn task không còn bị chặn.
 
 Jira: https://tuahptit.atlassian.net/jira/software/projects/THHT/boards/3
