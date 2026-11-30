@@ -18,6 +18,7 @@ Tài liệu chuẩn:
 
 | File | Nội dung |
 |---|---|
+| `docs/design.md` | Bài toán, kiến trúc, sequence diagram, quyết định thiết kế |
 | `docs/contracts.md` | Tên exchange, queue, event schema, bảng DB, biến môi trường, giao diện module dùng chung |
 | `plans/README.md` | Thứ tự thực hiện và plan từng task |
 
@@ -45,7 +46,7 @@ Giải thích thiết kế viết trong `docs/` hoặc mô tả PR. Shebang khô
 
 ## 3. Quy tắc nghiệp vụ
 
-Đề bài không quy định chi tiết nghiệp vụ. Các quy tắc dưới đây là đề xuất của nhóm, được chốt ở task T01.
+Đề bài không quy định chi tiết nghiệp vụ. Các quy tắc dưới đây do nhóm đặt ra, đã chốt ở THHT-7.
 
 ### Academic
 
@@ -106,7 +107,7 @@ Giải thích thiết kế viết trong `docs/` hoặc mô tả PR. Shebang khô
 ## 6. Git và Jira
 
 - Nhánh: `feature/THHT-<số>-<mô-tả-ngắn>`, ví dụ `feature/THHT-11-academic-publisher`.
-- Commit: `THHT-<số>: <mô tả ngắn>`.
+- Commit: `THHT-<số>: <short description>`, viết bằng **tiếng Anh**, ví dụ `THHT-11: add academic enrollment publisher`. Tiêu đề PR theo cùng quy tắc.
 - Mỗi task một PR vào `main`, có ít nhất một thành viên khác review.
 - Không push thẳng vào `main`, trừ commit khởi tạo repo.
 - Không commit `.env`, mật khẩu thật, thư mục `artifacts/`.

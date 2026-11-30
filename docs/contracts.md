@@ -1,6 +1,6 @@
 # Hợp đồng chung
 
-Nguồn chuẩn cho tên, định dạng và giao diện giữa các thành phần. Task T01 duyệt và chốt file này. Muốn đổi sau đó thì sửa file này trong PR và được cả nhóm đồng ý.
+Nguồn chuẩn cho tên, định dạng và giao diện giữa các thành phần. **Đã chốt ở THHT-7**, do nhóm trưởng thực hiện, cả nhóm thống nhất làm theo. Muốn đổi thì sửa file này trong PR và được cả nhóm đồng ý. Lý do thiết kế và sơ đồ: [design.md](design.md).
 
 > Chưa được kiểm chứng trên broker thật. T03 và T11 phải xác nhận hành vi các tham số queue trên RabbitMQ đang chạy.
 
