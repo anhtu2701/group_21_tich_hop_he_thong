@@ -126,6 +126,33 @@ services:
       WORKER_ID: finance-worker-3
       PROCESSING_DELAY_MS: ${WORKER3_DELAY_MS:-${PROCESSING_DELAY_MS:-0}}
 
+  notification:
+    <<: *python
+    profiles: ["pubsub"]
+    build:
+      context: .
+      dockerfile: infra/python.Dockerfile
+      args:
+        SERVICE: notification
+    command: ["python", "-m", "notification.worker"]
+    restart: "no"
+    environment:
+      <<: *rabbit-env
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: notification_db
+      DB_USER: notification_user
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      CONSUME_MODE: ${MODE:-pubsub}
+      WORKER_ID: notification
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      METRICS_PORT: "9100"
+      PROCESSING_DELAY_MS: ${PROCESSING_DELAY_MS:-0}
+      FAULT_MODE: ${FAULT_MODE:-none}
+      FAULT_COURSE_CODE: ${FAULT_COURSE_CODE:-}
+      FAULT_FAIL_TIMES: ${FAULT_FAIL_TIMES:-2}
+
   analytics:
     profiles: ["pubsub"]
     build:
