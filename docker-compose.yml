@@ -13,6 +13,31 @@ x-rabbit-env: &rabbit-env
   RABBITMQ_USER: ${RABBITMQ_USER:?}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
 
+x-finance-env: &finance-env
+  <<: *rabbit-env
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_NAME: finance_db
+  DB_USER: finance_user
+  DB_PASSWORD: ${FINANCE_DB_PASSWORD:?}
+  CONSUME_MODE: ${MODE:-pubsub}
+  METRICS_PORT: "9100"
+  TUITION_PER_CREDIT: ${TUITION_PER_CREDIT:-500000}
+  FAULT_MODE: ${FAULT_MODE:-none}
+  FAULT_COURSE_CODE: ${FAULT_COURSE_CODE:-}
+  FAULT_FAIL_TIMES: ${FAULT_FAIL_TIMES:-2}
+
+x-finance-worker: &finance-worker
+  <<: *python
+  profiles: ["core"]
+  build:
+    context: .
+    dockerfile: infra/python.Dockerfile
+    args:
+      SERVICE: finance
+  command: ["python", "-m", "finance.worker"]
+  restart: "no"
+
 services:
   rabbitmq:
     image: rabbitmq:4.4-management
@@ -59,6 +84,27 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
       - "127.0.0.1:1025:1025"
+
+  finance-worker-1:
+    <<: *finance-worker
+    environment:
+      <<: *finance-env
+      WORKER_ID: finance-worker-1
+      PROCESSING_DELAY_MS: ${PROCESSING_DELAY_MS:-0}
+
+  finance-worker-2:
+    <<: *finance-worker
+    environment:
+      <<: *finance-env
+      WORKER_ID: finance-worker-2
+      PROCESSING_DELAY_MS: ${PROCESSING_DELAY_MS:-0}
+
+  finance-worker-3:
+    <<: *finance-worker
+    environment:
+      <<: *finance-env
+      WORKER_ID: finance-worker-3
+      PROCESSING_DELAY_MS: ${WORKER3_DELAY_MS:-${PROCESSING_DELAY_MS:-0}}
 
   analytics:
     profiles: ["pubsub"]
