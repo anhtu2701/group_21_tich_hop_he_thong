@@ -1,5 +1,18 @@
 name: thht
 
+x-python: &python
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+    mysql:
+      condition: service_healthy
+
+x-rabbit-env: &rabbit-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: ${RABBITMQ_USER:?}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+
 services:
   rabbitmq:
     image: rabbitmq:4.4-management
@@ -17,11 +30,18 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
+      start_period: 20s
 
   mysql:
     image: mysql:8.4
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      ACADEMIC_DB_PASSWORD: ${ACADEMIC_DB_PASSWORD:?}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?}
+      LMS_DB_PASSWORD: ${LMS_DB_PASSWORD:?}
+      VERIFIER_DB_PASSWORD: ${VERIFIER_DB_PASSWORD:?}
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
@@ -32,6 +52,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+      start_period: 20s
 
   mailpit:
     image: axllent/mailpit:v1.34
