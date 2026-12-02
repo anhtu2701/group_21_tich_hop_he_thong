@@ -47,5 +47,5 @@ def publish(settings: Settings, event: dict[str, Any], mode: str) -> None:
                 properties=message_properties(event),
                 mandatory=True,
             )
-    except (UnroutableError, NackError, AMQPError) as exc:
+    except (UnroutableError, NackError, AMQPError, OSError) as exc:
         raise PublishError(f"publish failed: {exc}") from exc

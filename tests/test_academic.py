@@ -2,6 +2,7 @@ import asyncio
 import dataclasses
 import json
 import os
+import socket
 
 os.environ.setdefault("RABBITMQ_USER", "u")
 os.environ.setdefault("RABBITMQ_PASSWORD", "p")
@@ -324,19 +325,24 @@ def test_work_queue_publish_skips_exchange_declare(monkeypatch, settings, valid_
     assert channel.published["routing_key"] == "s1.finance.work"
 
 
+CONNECTION_ERRORS = (AMQPConnectionError, OSError)
+
+
 @pytest.mark.parametrize(
     "error",
     [
         UnroutableError([]),
         NackError([]),
         AMQPConnectionError("broker down"),
+        socket.gaierror(-2, "Name or service not known"),
+        ConnectionRefusedError("connection refused"),
     ],
 )
 def test_broker_errors_become_publish_error(monkeypatch, settings, valid_event, error):
     channel = FakeChannel(error=error)
 
     def fake_connect(settings_arg, attempts=30):
-        if isinstance(error, AMQPConnectionError):
+        if isinstance(error, CONNECTION_ERRORS):
             raise error
         return FakeConnection(channel)
 
