@@ -1,0 +1,85 @@
+{
+  "info": {
+    "name": "Academic enrollments",
+    "description": "POST /enrollments and GET /health for the academic publisher. Queue must already exist or a valid enroll returns 503.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:8000/health"
+      }
+    },
+    {
+      "name": "Enroll",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_id\": \"SV001\",\n  \"course_code\": \"INT0001\",\n  \"semester\": \"2026-1\"\n}"
+        },
+        "url": "http://localhost:8000/enrollments"
+      }
+    },
+    {
+      "name": "Enroll again",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_id\": \"SV001\",\n  \"course_code\": \"INT0001\",\n  \"semester\": \"2026-1\"\n}"
+        },
+        "url": "http://localhost:8000/enrollments"
+      }
+    },
+    {
+      "name": "Unknown student",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_id\": \"SV999\",\n  \"course_code\": \"INT0001\",\n  \"semester\": \"2026-1\"\n}"
+        },
+        "url": "http://localhost:8000/enrollments"
+      }
+    },
+    {
+      "name": "Invalid semester",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_id\": \"SV001\",\n  \"course_code\": \"INT0001\",\n  \"semester\": \"2026-9\"\n}"
+        },
+        "url": "http://localhost:8000/enrollments"
+      }
+    }
+  ]
+}
