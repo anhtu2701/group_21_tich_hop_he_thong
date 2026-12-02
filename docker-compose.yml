@@ -85,6 +85,26 @@ services:
       - "127.0.0.1:8025:8025"
       - "127.0.0.1:1025:1025"
 
+  academic:
+    <<: *python
+    profiles: ["core"]
+    build:
+      context: .
+      dockerfile: infra/python.Dockerfile
+      args:
+        SERVICE: academic
+    command: ["uvicorn", "academic.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *rabbit-env
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: academic_db
+      DB_USER: academic_user
+      DB_PASSWORD: ${ACADEMIC_DB_PASSWORD:?}
+      PUBLISH_MODE: ${MODE:-pubsub}
+    ports:
+      - "127.0.0.1:8000:8000"
+
   finance-worker-1:
     <<: *finance-worker
     environment:
