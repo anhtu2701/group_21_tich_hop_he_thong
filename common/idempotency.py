@@ -1,7 +1,11 @@
+from typing import Any
+
 import pymysql
 
+DUPLICATE_ENTRY_CODE = 1062
 
-def claim_event(cursor, consumer_name: str, event_id: str) -> bool:
+
+def claim_event(cursor: Any, consumer_name: str, event_id: str) -> bool:
     try:
         cursor.execute(
             "INSERT INTO processed_events (consumer_name, event_id, processed_at) "
@@ -9,7 +13,7 @@ def claim_event(cursor, consumer_name: str, event_id: str) -> bool:
             (consumer_name, event_id),
         )
     except pymysql.err.IntegrityError as exc:
-        if exc.args and exc.args[0] == 1062:
+        if exc.args and exc.args[0] == DUPLICATE_ENTRY_CODE:
             return False
         raise
     return True

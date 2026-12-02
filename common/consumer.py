@@ -14,6 +14,8 @@ from common.config import Settings
 from common.db import connect_db
 from common.errors import PermanentError
 from common.events import InvalidEvent, parse_event
+from common.faults import fault_after_commit
+from common.idempotency import claim_event
 from common.logging import log_event
 from common.rabbit import connect, declare_consumer_queue
 
@@ -98,12 +100,22 @@ def _describe(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
-def run_transaction(db: Any, log_id: int, handler: Handler, event: dict[str, Any]) -> None:
+def run_transaction(
+    db: Any,
+    service: str,
+    log_id: int,
+    handler: Handler,
+    event: dict[str, Any],
+) -> bool:
     try:
         with closing(db.cursor()) as cursor:
+            if not claim_event(cursor, service, event["event_id"]):
+                db.rollback()
+                return False
             handler(cursor, event)
             update_log(cursor, log_id, "success")
         db.commit()
+        return True
     except BaseException:
         db.rollback()
         raise
@@ -156,7 +168,7 @@ def process_delivery(
         if settings.processing_delay_ms:
             time.sleep(settings.processing_delay_ms / 1000)
         try:
-            run_transaction(db, log_id, handler, event)
+            processed = run_transaction(db, info.service, log_id, handler, event)
         except PermanentError as exc:
             _fail(channel, db, info, log_id, "rejected", _describe(exc), event_id)
             return
@@ -164,7 +176,13 @@ def process_delivery(
             traceback.print_exc(file=sys.stderr)
             _fail(channel, db, info, log_id, "retry", _describe(exc), event_id)
             return
+        if not processed:
+            _finish_log(db, log_id, "duplicate", None)
+            _emit(info, "duplicate", None, event_id)
+            channel.basic_ack(delivery_tag=info.delivery_tag)
+            return
         _emit(info, "success", None, event_id)
+        fault_after_commit(settings, event, info.redelivered)
         channel.basic_ack(delivery_tag=info.delivery_tag)
 
 
