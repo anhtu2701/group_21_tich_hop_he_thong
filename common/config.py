@@ -31,6 +31,7 @@ class Settings:
     fault_mode: str
     fault_course_code: str
     fault_fail_times: int
+    outbox_enabled: bool = False
 
 
 def _required(env: Mapping[str, str], name: str) -> str:
@@ -84,4 +85,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         fault_mode=_choice(source, "FAULT_MODE", "none", FAULT_MODES),
         fault_course_code=source.get("FAULT_COURSE_CODE", ""),
         fault_fail_times=_integer(source, "FAULT_FAIL_TIMES", 2),
+        outbox_enabled=_choice(source, "OUTBOX_ENABLED", "false", ("false", "true")) == "true",
     )

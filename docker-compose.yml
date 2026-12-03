@@ -13,6 +13,22 @@ x-rabbit-env: &rabbit-env
   RABBITMQ_USER: ${RABBITMQ_USER:?}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
 
+x-academic: &academic
+  profiles: ["core"]
+  image: ${COMPOSE_PROJECT_NAME:-thht}-academic
+  depends_on:
+    mysql:
+      condition: service_healthy
+  environment:
+    <<: *rabbit-env
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    DB_NAME: academic_db
+    DB_USER: academic_user
+    DB_PASSWORD: ${ACADEMIC_DB_PASSWORD:?}
+    PUBLISH_MODE: ${MODE:-pubsub}
+    OUTBOX_ENABLED: ${OUTBOX_ENABLED:-false}
+
 x-finance-env: &finance-env
   <<: *rabbit-env
   DB_HOST: mysql
@@ -86,24 +102,22 @@ services:
       - "127.0.0.1:1025:1025"
 
   academic:
-    <<: *python
-    profiles: ["core"]
+    <<: *academic
     build:
       context: .
       dockerfile: infra/python.Dockerfile
       args:
         SERVICE: academic
     command: ["uvicorn", "academic.main:app", "--host", "0.0.0.0", "--port", "8000"]
-    environment:
-      <<: *rabbit-env
-      DB_HOST: mysql
-      DB_PORT: "3306"
-      DB_NAME: academic_db
-      DB_USER: academic_user
-      DB_PASSWORD: ${ACADEMIC_DB_PASSWORD:?}
-      PUBLISH_MODE: ${MODE:-pubsub}
     ports:
       - "127.0.0.1:8000:8000"
+
+  academic-relay:
+    <<: *academic
+    pull_policy: never
+    restart: on-failure
+    container_name: ${COMPOSE_PROJECT_NAME:-thht}-academic-relay
+    command: ["python", "-m", "academic.outbox_relay"]
 
   finance-worker-1:
     <<: *finance-worker
