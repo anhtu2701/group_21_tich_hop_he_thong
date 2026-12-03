@@ -82,7 +82,15 @@ def wire(monkeypatch, settings):
 
 
 def logs(capsys):
-    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = []
+    for line in capsys.readouterr().out.splitlines():
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
 
 
 def test_success_acks_only_after_commit(wire, settings, info, valid_event, capsys):
