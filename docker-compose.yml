@@ -17,6 +17,8 @@ x-academic: &academic
   profiles: ["core"]
   image: ${COMPOSE_PROJECT_NAME:-thht}-academic
   depends_on:
+    rabbitmq:
+      condition: service_healthy
     mysql:
       condition: service_healthy
   environment:
