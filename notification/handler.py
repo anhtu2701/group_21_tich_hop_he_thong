@@ -3,10 +3,10 @@ from email.message import EmailMessage
 import smtplib
 from typing import Any
 
+from common.consumer import Handler
 from common.errors import TransientError
 from notification.mailer import build_enrollment_email, send_email
 
-Handler = Callable[[Any, dict[str, Any]], None]
 MailSender = Callable[[EmailMessage], None]
 
 
