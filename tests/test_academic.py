@@ -259,11 +259,16 @@ def test_relay_retries_saved_event(
     assert connection.commits == 2
 
 
-def test_disabled_relay_exits(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+def test_disabled_relay_stays_alive_without_publishing(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
     monkeypatch.setattr(outbox_relay, "load_settings", lambda: settings)
     batch = Mock()
+    idle = Mock()
     monkeypatch.setattr(outbox_relay, "relay_batch", batch)
+    monkeypatch.setattr(outbox_relay, "wait_forever", idle)
     outbox_relay.main()
+    idle.assert_called_once_with()
     batch.assert_not_called()
 
 

@@ -262,4 +262,4 @@ MODE=pubsub docker compose --profile lms up -d --build --no-deps lms
 
 Consumer dùng `restart: "no"` để việc kill worker khi test không bị Compose tự bật lại.
 
-`academic-relay` chạy một instance từ cùng image với `academic` và thoát khi `OUTBOX_ENABLED=false`.
+`academic-relay` chạy một instance từ cùng image với `academic`. Khi `OUTBOX_ENABLED=false` nó vẫn giữ container chạy và không gửi gì, để `docker compose up --wait` không coi nó là đã thoát.

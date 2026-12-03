@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -35,9 +36,14 @@ def relay_batch(settings: Settings) -> None:
             log_event(service="academic-relay", event_id=event_id, status="published")
 
 
+def wait_forever() -> None:
+    threading.Event().wait()
+
+
 def main() -> None:
     settings = load_settings()
     if not settings.outbox_enabled:
+        wait_forever()
         return
     while True:
         try:
