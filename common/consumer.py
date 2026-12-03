@@ -12,9 +12,9 @@ from pika.exceptions import AMQPConnectionError, ChannelClosedByBroker
 
 from common.config import Settings
 from common.db import connect_db
-from common.errors import PermanentError
+from common.errors import PermanentError, TransientError
 from common.events import InvalidEvent, parse_event
-from common.faults import fault_after_commit
+from common.faults import fault_after_commit, fault_before_handler
 from common.idempotency import claim_event
 from common.logging import log_event
 from common.rabbit import connect, declare_consumer_queue
@@ -23,6 +23,13 @@ Handler = Callable[[Any, dict[str, Any]], None]
 
 RECONNECT_DELAY_SECONDS = 2
 FATAL_CHANNEL_CODES = {404, 406}
+RETRYABLE = (
+    TransientError,
+    pymysql.MySQLError,
+    ConnectionError,
+    TimeoutError,
+    AMQPConnectionError,
+)
 
 
 @dataclass(frozen=True)
@@ -165,15 +172,23 @@ def process_delivery(
             _fail(channel, db, info, log_id, "rejected", str(exc))
             return
         event_id = event["event_id"]
-        if settings.processing_delay_ms:
-            time.sleep(settings.processing_delay_ms / 1000)
         try:
+            fault_before_handler(settings, event, info.delivery_count)
+            if settings.processing_delay_ms:
+                time.sleep(settings.processing_delay_ms / 1000)
             processed = run_transaction(db, info.service, log_id, handler, event)
+        except InvalidEvent as exc:
+            _fail(channel, db, info, log_id, "rejected", str(exc), event_id)
+            return
         except PermanentError as exc:
             _fail(channel, db, info, log_id, "rejected", _describe(exc), event_id)
             return
+        except RETRYABLE as exc:
+            _fail(channel, db, info, log_id, "retry", _describe(exc), event_id)
+            return
         except Exception as exc:
-            traceback.print_exc(file=sys.stderr)
+            traceback.print_exc(file=sys.stdout)
+            sys.stdout.flush()
             _fail(channel, db, info, log_id, "retry", _describe(exc), event_id)
             return
         if not processed:

@@ -184,6 +184,8 @@ Mỗi dòng là một JSON:
 {"ts":"2026-11-29T14:00:00.123Z","event_id":"...","service":"finance","worker_id":"finance-worker-1","queue":"s1.finance.work","redelivered":false,"delivery_count":0,"status":"success","error":null}
 ```
 
+Lỗi không xác định in thêm traceback nhiều dòng ra stdout ngay trước dòng JSON `retry`. Công cụ đọc log chỉ xử lý các dòng bắt đầu bằng `{`.
+
 ## 8. Module dùng chung
 
 | Module | Giao diện | Task |

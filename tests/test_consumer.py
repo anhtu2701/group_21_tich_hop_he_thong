@@ -150,7 +150,8 @@ def test_other_errors_requeue(wire, settings, info, valid_event, capsys, error):
     assert ch.calls == [("reject", 5, True)]
     assert "rollback" in db.events
     assert db.statuses() == ["retry"]
-    last = logs(capsys)[-1]
+    json_lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    last = json.loads(json_lines[-1])
     assert last["status"] == "retry" and last["event_id"] == valid_event["event_id"]
 
 
