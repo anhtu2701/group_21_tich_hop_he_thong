@@ -1,0 +1,443 @@
+
+===== environment | 11:21:52 =====
+9d562cb
+feature/THHT-18-academic-outbox
+ M academic/outbox_relay.py
+ M docs/contracts.md
+ M tests/test_academic.py
+Docker Compose version v5.5.1
+OUTBOX_ENABLED in .env: (not set, default false)
+semester used: 2030-2
+OK: docker compose config is valid
+subscribers: finance-worker-1 finance-worker-2 finance-worker-3 notification analytics
+
+===== preflight | 11:21:52 =====
+time="2026-12-03T18:21:52+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-rabbitmq-1 Running 
+ Container thht-mailpit-1 Running 
+ Container thht-mysql-1 Running 
+OK: rabbitmq ready
+OK: academic_db.outbox exists, rows = 6
+time="2026-12-03T18:21:53+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-analytics-1 Running 
+ Container thht-notification-1 Running 
+ Container thht-finance-worker-3-1 Running 
+ Container thht-finance-worker-1-1 Running 
+ Container thht-finance-worker-2-1 Running 
+SERVICE            STATE     STATUS
+academic           running   Up 4 minutes
+academic-relay     exited    Exited (0) 4 minutes ago
+analytics          running   Up 5 minutes
+finance-worker-1   running   Up 5 minutes
+finance-worker-2   running   Up 5 minutes
+finance-worker-3   running   Up 5 minutes
+lms                exited    Exited (1) 5 minutes ago
+mailpit            running   Up About an hour (healthy)
+mysql              running   Up About an hour (healthy)
+notification       running   Up 5 minutes
+rabbitmq           running   Up 4 minutes (healthy)
+OK: FAULT_MODE=none on finance workers
+queues before the test (name consumers messages):
+analytics.enrolled.dlq	0	0
+analytics.enrolled.q	1	0
+finance.enrolled.dlq	0	0
+finance.enrolled.q	3	0
+lms.enrolled.dlq	0	0
+lms.enrolled.q	0	6
+name	consumers	messages
+notification.enrolled.dlq	0	0
+notification.enrolled.q	1	0
+s1.finance.work	0	0
+s1.finance.work.dlq	0	0
+
+===== A1: build and start academic with OUTBOX_ENABLED=true | 11:22:00 =====
+ Image thht-academic Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 594B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from python.Dockerfile
+#2 transferring dockerfile: 241B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 1.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 89B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 3.25kB done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#6 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.1s done
+#6 DONE 0.1s
+
+#7 [4/6] RUN pip install --no-cache-dir -r requirements.txt
+#7 CACHED
+
+#8 [3/6] COPY requirements.txt .
+#8 CACHED
+
+#9 [2/6] WORKDIR /app
+#9 CACHED
+
+#10 [5/6] COPY common ./common
+#10 CACHED
+
+#11 [6/6] COPY academic ./academic
+#11 DONE 0.0s
+
+#12 exporting to image
+#12 exporting layers 0.1s done
+#12 exporting manifest sha256:1a7756f625ce107f37b9351780fbe4cfe172d1dc45304b4efede0901c8c06306 done
+#12 exporting config sha256:d17b44c8f9891f55c214cea0460f7cce20d17b94cb754ba038135b3899bc3449 done
+#12 exporting attestation manifest sha256:f713af3796e79180bdcc29640f3b19e7187e3c4b3ab89fb3bd907a1683fda6ca done
+#12 exporting manifest list sha256:89b8049642ac2844008818d42c35468fe93afc678f4e69df489d61352b4fe854 done
+#12 naming to docker.io/library/thht-academic:latest done
+#12 unpacking to docker.io/library/thht-academic:latest 0.0s done
+#12 DONE 0.1s
+
+#13 resolving provenance for metadata file
+#13 DONE 0.0s
+ Image thht-academic Built 
+time="2026-12-03T18:22:03+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-academic-relay Recreate 
+ Container thht-academic-1 Recreate 
+ Container thht-academic-relay Recreated 
+ Container thht-academic-1 Recreated 
+ Container thht-academic-1 Starting 
+ Container thht-academic-relay Starting 
+ Container thht-academic-1 Started 
+ Container thht-academic-relay Started 
+  ... waiting for: academic /health
+OK: academic /health
+academic OUTBOX_ENABLED=true
+relay env: OUTBOX_ENABLED=true
+relay state: status=running exit_code=0 restart_count=0
+CHECK PASS: academic has OUTBOX_ENABLED=true
+CHECK PASS: relay has OUTBOX_ENABLED=true
+CHECK PASS: relay is running
+number of academic-relay containers: 1
+
+===== A2: broker up, one enrollment goes through the relay | 11:22:10 =====
+POST SV010 INT0001 2030-2 -> 201 0.030948s {"enrollment_id":"ENR-0d21d92d5033","event_id":"06c8610d-3b24-4515-9afc-7b2f085df59b"}
+CHECK PASS: enrollment returns 201 with outbox on
+  ... waiting for: outbox row sent for 06c8610d-3b24-4515-9afc-7b2f085df59b
+OK: outbox row sent for 06c8610d-3b24-4515-9afc-7b2f085df59b
+OK: all subscribers processed 06c8610d-3b24-4515-9afc-7b2f085df59b
+id	event_id	pending	last_error	event_status	published_at
+7	06c8610d-3b24-4515-9afc-7b2f085df59b	0	NULL	published	2026-12-03 11:22:10.689
+CHECK PASS: published_events is published for the warm-up event
+
+===== A3: stop rabbitmq and enroll 5 students | 11:22:13 =====
+outbox rows before: 7
+ Container thht-rabbitmq-1 Stopping 
+ Container thht-rabbitmq-1 Stopped 
+rabbitmq stopped at 11:22:13
+POST SV001 INT0001 2030-2 -> 201 0.024416s {"enrollment_id":"ENR-127327b8bf99","event_id":"9742b22a-146b-4f51-bc3c-aade57e7be3e"}
+CHECK PASS: enrollment 1 returns 201 while the broker is down
+POST SV002 INT0001 2030-2 -> 201 0.032467s {"enrollment_id":"ENR-7db1a032a43d","event_id":"f9abe74c-13c1-4058-ac56-f2a863b630fb"}
+CHECK PASS: enrollment 2 returns 201 while the broker is down
+POST SV003 INT0001 2030-2 -> 201 0.024061s {"enrollment_id":"ENR-968b0c8d3a3b","event_id":"b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e"}
+CHECK PASS: enrollment 3 returns 201 while the broker is down
+POST SV004 INT0001 2030-2 -> 201 0.015832s {"enrollment_id":"ENR-e452f50add6a","event_id":"94c756c4-3f71-4c3d-96de-c1fd95afd881"}
+CHECK PASS: enrollment 4 returns 201 while the broker is down
+POST SV005 INT0001 2030-2 -> 201 0.016372s {"enrollment_id":"ENR-4a35f648c2ca","event_id":"b97cf1fc-0fc8-4f45-96de-e73227fd6bb8"}
+CHECK PASS: enrollment 5 returns 201 while the broker is down
+event ids: '9742b22a-146b-4f51-bc3c-aade57e7be3e','f9abe74c-13c1-4058-ac56-f2a863b630fb','b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e','94c756c4-3f71-4c3d-96de-c1fd95afd881','b97cf1fc-0fc8-4f45-96de-e73227fd6bb8'
+outbox rows after: 12
+CHECK PASS: 5 new outbox rows
+POST SV001 INT0001 2030-2 -> 409 0.015683s {"detail":"enrollment already exists"}
+CHECK PASS: duplicate enrollment returns 409
+CHECK PASS: 409 left no extra outbox row
+
+===== outbox rows while the broker is down | 11:22:20 =====
+id	event_id	pending	last_error	event_status	published_at
+8	9742b22a-146b-4f51-bc3c-aade57e7be3e	1	publish failed: [Errno -3] Temporary failure in name resolution	pending	NULL
+9	f9abe74c-13c1-4058-ac56-f2a863b630fb	1	publish failed: [Errno -3] Temporary failure in name resolution	pending	NULL
+10	b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e	1	publish failed: [Errno -3] Temporary failure in name resolution	pending	NULL
+11	94c756c4-3f71-4c3d-96de-c1fd95afd881	1	publish failed: [Errno -3] Temporary failure in name resolution	pending	NULL
+12	b97cf1fc-0fc8-4f45-96de-e73227fd6bb8	1	publish failed: [Errno -3] Temporary failure in name resolution	pending	NULL
+CHECK PASS: all 5 rows still pending while the broker is down
+relay log while the broker is down:
+{"ts": "2026-12-03T11:22:17.888Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:17.891Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.904Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.907Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.909Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.914Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.916Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.930Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.933Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.934Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.936Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.938Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+
+===== A4: start rabbitmq again | 11:22:20 =====
+ Container thht-rabbitmq-1 Starting 
+ Container thht-rabbitmq-1 Started 
+rabbitmq started at 11:22:21
+  ... waiting for: rabbitmq ready
+OK: rabbitmq ready
+consumers 15s after the broker is ready, before any manual start:
+analytics.enrolled.dlq	0	0
+analytics.enrolled.q	0	5
+finance.enrolled.dlq	0	0
+finance.enrolled.q	0	5
+lms.enrolled.dlq	0	0
+lms.enrolled.q	0	12
+name	consumers	messages
+notification.enrolled.dlq	0	0
+notification.enrolled.q	0	5
+s1.finance.work	0	0
+s1.finance.work.dlq	0	0
+SERVICE            STATE     STATUS
+academic           running   Up 36 seconds
+academic-relay     running   Up 36 seconds
+analytics          exited    Exited (1) 24 seconds ago
+finance-worker-1   exited    Exited (1) 24 seconds ago
+finance-worker-2   exited    Exited (1) 24 seconds ago
+finance-worker-3   exited    Exited (1) 24 seconds ago
+lms                exited    Exited (1) 6 minutes ago
+mailpit            running   Up About an hour (healthy)
+mysql              running   Up About an hour (healthy)
+notification       exited    Exited (1) 24 seconds ago
+rabbitmq           running   Up 19 seconds (healthy)
+time="2026-12-03T18:22:40+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-finance-worker-3-1 Starting 
+ Container thht-finance-worker-2-1 Starting 
+ Container thht-notification-1 Starting 
+ Container thht-analytics-1 Starting 
+ Container thht-finance-worker-1-1 Starting 
+ Container thht-finance-worker-3-1 Started 
+ Container thht-finance-worker-2-1 Started 
+ Container thht-notification-1 Started 
+ Container thht-analytics-1 Started 
+ Container thht-finance-worker-1-1 Started 
+OK: 5 outbox rows sent
+OK: all subscribers processed the 5 events
+
+===== A5: result after the broker is back | 11:22:42 =====
+id	event_id	pending	last_error	event_status	published_at
+8	9742b22a-146b-4f51-bc3c-aade57e7be3e	0	NULL	published	2026-12-03 11:22:26.140
+9	f9abe74c-13c1-4058-ac56-f2a863b630fb	0	NULL	published	2026-12-03 11:22:26.211
+10	b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e	0	NULL	published	2026-12-03 11:22:26.375
+11	94c756c4-3f71-4c3d-96de-c1fd95afd881	0	NULL	published	2026-12-03 11:22:26.460
+12	b97cf1fc-0fc8-4f45-96de-e73227fd6bb8	0	NULL	published	2026-12-03 11:22:25.026
+finance_db: events with success delivery = 5
+notification_db: events with success delivery = 5
+analytics_db: events with success delivery = 5
+finance tuition_charges per event (every row must be 1):
+event_id	charges	status
+94c756c4-3f71-4c3d-96de-c1fd95afd881	1	UNPAID
+9742b22a-146b-4f51-bc3c-aade57e7be3e	1	UNPAID
+b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e	1	UNPAID
+b97cf1fc-0fc8-4f45-96de-e73227fd6bb8	1	UNPAID
+f9abe74c-13c1-4058-ac56-f2a863b630fb	1	UNPAID
+relay log:
+{"ts": "2026-12-03T11:22:17.885Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:17.887Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:17.888Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:17.891Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.904Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.907Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.909Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.914Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:18.916Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.930Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.933Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.934Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.936Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:19.938Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:20.956Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:20.958Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+{"ts": "2026-12-03T11:22:20.960Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: [Errno -3] Temporary failure in name resolution"}
+rabbitmq not ready (attempt 1/2): AMQPConnectionError: (AMQPConnectorSocketConnectError: ConnectionRefusedError(111, 'Connection refused') (host='rabbitmq', port=5672),) (host='rabbitmq', port=5672)
+{"ts": "2026-12-03T11:22:22.969Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "retry", "error": "publish failed: "}
+rabbitmq not ready (attempt 1/2): AMQPConnectionError: (AMQPConnectorSocketConnectError: ConnectionRefusedError(111, 'Connection refused') (host='rabbitmq', port=5672),) (host='rabbitmq', port=5672)
+{"ts": "2026-12-03T11:22:25.053Z", "event_id": "b97cf1fc-0fc8-4f45-96de-e73227fd6bb8", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "published", "error": null}
+{"ts": "2026-12-03T11:22:26.166Z", "event_id": "9742b22a-146b-4f51-bc3c-aade57e7be3e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "published", "error": null}
+{"ts": "2026-12-03T11:22:26.237Z", "event_id": "f9abe74c-13c1-4058-ac56-f2a863b630fb", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "published", "error": null}
+{"ts": "2026-12-03T11:22:26.401Z", "event_id": "b0a2a5f7-f0cf-482a-9e90-ea672bfc1f5e", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "published", "error": null}
+{"ts": "2026-12-03T11:22:26.486Z", "event_id": "94c756c4-3f71-4c3d-96de-c1fd95afd881", "service": "academic-relay", "worker_id": null, "queue": null, "redelivered": null, "delivery_count": null, "status": "published", "error": null}
+CHECK PASS: no outbox row left pending
+CHECK PASS: finance_db processed all 5 events
+CHECK PASS: notification_db processed all 5 events
+CHECK PASS: analytics_db processed all 5 events
+CHECK PASS: exactly 5 tuition charges, one per event
+CHECK PASS: no event has more than one tuition charge
+CHECK PASS: published_events all published
+finance.enrolled.dlq messages: 0
+
+===== B1: OUTBOX_ENABLED=false, recreate academic and relay | 11:22:44 =====
+time="2026-12-03T18:22:44+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-academic-relay Recreate 
+ Container thht-academic-1 Recreate 
+ Container thht-academic-1 Recreated 
+ Container thht-academic-relay Recreated 
+ Container thht-academic-relay Starting 
+ Container thht-academic-1 Starting 
+ Container thht-academic-relay Started 
+ Container thht-academic-1 Started 
+  ... waiting for: academic /health
+OK: academic /health
+academic OUTBOX_ENABLED=false
+relay env: OUTBOX_ENABLED=false
+relay state: status=running exit_code=0 restart_count=0
+CHECK PASS: academic has OUTBOX_ENABLED=false
+CHECK PASS: relay exits with code 0 when outbox is off
+
+===== B2: docker compose up -d --wait with the relay disabled | 11:23:03 =====
+time="2026-12-03T18:23:03+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-finance-worker-1-1 Running 
+ Container thht-finance-worker-3-1 Running 
+ Container thht-mysql-1 Running 
+ Container thht-mailpit-1 Running 
+ Container thht-notification-1 Running 
+ Container thht-rabbitmq-1 Running 
+ Container thht-academic-relay Running 
+ Container thht-analytics-1 Running 
+ Container thht-academic-1 Running 
+ Container thht-finance-worker-2-1 Running 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-mysql-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+ Container thht-finance-worker-2-1 Waiting 
+ Container thht-finance-worker-1-1 Waiting 
+ Container thht-analytics-1 Waiting 
+ Container thht-academic-1 Waiting 
+ Container thht-finance-worker-3-1 Waiting 
+ Container thht-academic-relay Waiting 
+ Container thht-mailpit-1 Waiting 
+ Container thht-rabbitmq-1 Waiting 
+ Container thht-mysql-1 Waiting 
+ Container thht-notification-1 Waiting 
+ Container thht-analytics-1 Healthy 
+ Container thht-finance-worker-2-1 Healthy 
+ Container thht-finance-worker-1-1 Healthy 
+ Container thht-mysql-1 Healthy 
+ Container thht-finance-worker-3-1 Healthy 
+ Container thht-notification-1 Healthy 
+ Container thht-academic-1 Healthy 
+ Container thht-academic-relay Healthy 
+ Container thht-mailpit-1 Healthy 
+ Container thht-rabbitmq-1 Healthy 
+up --wait exit code: 0
+up --wait second run exit code: 0
+SERVICE            STATE     STATUS
+academic           running   Up 10 seconds
+academic-relay     running   Up 10 seconds
+analytics          running   Up 24 seconds
+finance-worker-1   running   Up 24 seconds
+finance-worker-2   running   Up 24 seconds
+finance-worker-3   running   Up 25 seconds
+lms                exited    Exited (1) 6 minutes ago
+mailpit            running   Up About an hour (healthy)
+mysql              running   Up About an hour (healthy)
+notification       running   Up 24 seconds
+rabbitmq           running   Up 44 seconds (healthy)
+CHECK PASS: up -d --wait succeeds while the relay has exited 0
+relay state after up --wait: status=running exit_code=0 restart_count=0
+
+===== B3: outbox off, broker up, direct publish as before | 11:23:06 =====
+POST SV006 INT0002 2030-2 -> 201 0.035160s {"enrollment_id":"ENR-1ca9eadab05c","event_id":"e0e36c1b-2129-4c70-92e6-2b64238985c2"}
+CHECK PASS: enrollment returns 201
+OK: published_events published for e0e36c1b-2129-4c70-92e6-2b64238985c2
+OK: all subscribers processed e0e36c1b-2129-4c70-92e6-2b64238985c2
+CHECK PASS: no outbox row created with outbox off
+finance_db: events with success delivery = 1
+notification_db: events with success delivery = 1
+analytics_db: events with success delivery = 1
+finance tuition_charges per event (every row must be 1):
+event_id	charges	status
+e0e36c1b-2129-4c70-92e6-2b64238985c2	1	UNPAID
+
+===== B4: outbox off, broker down, expect 503 and failed | 11:23:07 =====
+ Container thht-rabbitmq-1 Stopping 
+ Container thht-rabbitmq-1 Stopped 
+POST SV007 INT0002 2030-2 -> 503 0.018614s {"detail":"publish failed: [Errno -3] Temporary failure in name resolution","enrollment_id":"ENR-e173ceaa6efc","event_id":"ffe559e5-1cc1-4eaf-9ffc-49d5b0cff09a"}
+CHECK PASS: enrollment returns 503 while the broker is down
+CHECK PASS: 503 body carries an event_id
+CHECK PASS: published_events is failed
+CHECK PASS: no outbox row created with outbox off
+event_id	status	error
+ffe559e5-1cc1-4eaf-9ffc-49d5b0cff09a	failed	publish failed: [Errno -3] Temporary failure in name resolution
+ Container thht-rabbitmq-1 Starting 
+ Container thht-rabbitmq-1 Started 
+  ... waiting for: rabbitmq ready
+OK: rabbitmq ready
+analytics.enrolled.dlq	0	0
+analytics.enrolled.q	1	0
+finance.enrolled.dlq	0	0
+finance.enrolled.q	3	0
+lms.enrolled.dlq	0	0
+lms.enrolled.q	0	13
+name	consumers	messages
+notification.enrolled.dlq	0	0
+notification.enrolled.q	1	0
+s1.finance.work	0	0
+s1.finance.work.dlq	0	0
+time="2026-12-03T18:23:27+07:00" level=warning msg="Found orphan containers (thht-lms-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container thht-notification-1 Running 
+ Container thht-analytics-1 Running 
+ Container thht-finance-worker-2-1 Running 
+ Container thht-finance-worker-3-1 Running 
+ Container thht-finance-worker-1-1 Running 
+CHECK PASS: failed event is not resent by itself
+CHECK PASS: no subscriber processed the failed event
+
+===== final state | 11:23:38 =====
+SERVICE            STATE     STATUS
+academic           running   Up 42 seconds
+academic-relay     running   Up 42 seconds
+analytics          running   Up 56 seconds
+finance-worker-1   running   Up 56 seconds
+finance-worker-2   running   Up 57 seconds
+finance-worker-3   running   Up 57 seconds
+lms                exited    Exited (1) 7 minutes ago
+mailpit            running   Up About an hour (healthy)
+mysql              running   Up About an hour (healthy)
+notification       running   Up 57 seconds
+rabbitmq           running   Up 29 seconds (healthy)
+analytics.enrolled.dlq	0	0
+analytics.enrolled.q	1	0
+finance.enrolled.dlq	0	0
+finance.enrolled.q	3	0
+lms.enrolled.dlq	0	0
+lms.enrolled.q	0	13
+name	consumers	messages
+notification.enrolled.dlq	0	0
+notification.enrolled.q	1	0
+s1.finance.work	0	0
+s1.finance.work.dlq	0	0
+academic OUTBOX_ENABLED=false
+CHECK FAILURES: 0
+DONE, output saved to artifacts/t12-verify-20261203T112152Z.txt
