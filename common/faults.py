@@ -20,4 +20,3 @@ def fault_after_commit(settings: Settings, event: dict[str, Any], redelivered: b
     if event["data"]["course_code"] != settings.fault_course_code:
         return
     os._exit(1)
-    

@@ -82,15 +82,7 @@ def wire(monkeypatch, settings):
 
 
 def logs(capsys):
-    records = []
-    for line in capsys.readouterr().out.splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
 def test_success_acks_only_after_commit(wire, settings, info, valid_event, capsys):
@@ -158,7 +150,8 @@ def test_other_errors_requeue(wire, settings, info, valid_event, capsys, error):
     assert ch.calls == [("reject", 5, True)]
     assert "rollback" in db.events
     assert db.statuses() == ["retry"]
-    last = logs(capsys)[-1]
+    json_lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    last = json.loads(json_lines[-1])
     assert last["status"] == "retry" and last["event_id"] == valid_event["event_id"]
 
 

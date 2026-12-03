@@ -392,6 +392,20 @@ def test_replay_does_not_ack_when_publish_is_not_confirmed(monkeypatch):
     assert not any(call[0] == "ack" for call in channel.calls)
 
 
+@pytest.mark.parametrize("error", [pika.exceptions.UnroutableError([]), pika.exceptions.NackError([])])
+def test_replay_reports_unroutable_or_nacked_publish_and_keeps_message(monkeypatch, capsys, error):
+    message = (
+        SimpleNamespace(delivery_tag=8),
+        SimpleNamespace(message_id="evt-9", headers=None, content_type=None, delivery_mode=None, type=None),
+        b"{}",
+    )
+    channel = install_script(monkeypatch, ScriptChannel([message], publish_error=error))
+    code = dlq.main(["replay", "--dlq", "s1.finance.work.dlq", "--queue", "s1.finance.work", "--limit", "5"])
+    assert code == 1
+    assert not any(call[0] == "ack" for call in channel.calls)
+    assert "message stays in s1.finance.work.dlq" in capsys.readouterr().err
+
+
 def test_purge_requires_yes(monkeypatch, capsys):
     def fail_connect(settings):
         raise AssertionError("connect should not be called")

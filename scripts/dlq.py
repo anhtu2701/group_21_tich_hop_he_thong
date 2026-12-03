@@ -10,6 +10,7 @@ if str(ROOT) not in sys.path:
 
 import pika
 from pika.adapters.blocking_connection import BlockingChannel
+from pika.exceptions import NackError, UnroutableError
 
 from common.config import load_settings
 from common.rabbit import connect
@@ -53,6 +54,7 @@ def list_messages(channel: BlockingChannel, dlq: str) -> int:
         last_tag = method.delivery_tag
         count += 1
     if last_tag is not None:
+        # Intentional basic_nack: from RabbitMQ 4.3 it keeps the quorum delivery-count, unlike reject or closing the channel.
         channel.basic_nack(delivery_tag=last_tag, multiple=True, requeue=True)
     return count
 
@@ -105,7 +107,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "list":
             list_messages(channel, args.dlq)
         elif args.command == "replay":
-            replayed = replay_messages(channel, args.dlq, args.queue, args.limit)
+            try:
+                replayed = replay_messages(channel, args.dlq, args.queue, args.limit)
+            except (UnroutableError, NackError) as exc:
+                sys.stderr.write(f"replay failed, message stays in {args.dlq}: {exc!r}\n")
+                return 1
             sys.stdout.write(f"replayed={replayed}\n")
         else:
             channel.queue_purge(queue=args.dlq)
