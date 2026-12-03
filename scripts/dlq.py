@@ -20,12 +20,16 @@ def _headers(properties: Any) -> dict[str, Any]:
     return dict(getattr(properties, "headers", None) or {})
 
 
-def _is_death_header(name: str) -> bool:
-    return name == "x-death" or name.startswith("x-first-death-") or name.startswith("x-last-death-")
+def _is_broker_header(name: str) -> bool:
+    return (
+        name in ("x-death", "x-delivery-count")
+        or name.startswith("x-first-death-")
+        or name.startswith("x-last-death-")
+    )
 
 
 def properties_for_replay(properties: Any) -> pika.BasicProperties:
-    headers = {key: value for key, value in _headers(properties).items() if not _is_death_header(key)}
+    headers = {key: value for key, value in _headers(properties).items() if not _is_broker_header(key)}
     return pika.BasicProperties(
         content_type=getattr(properties, "content_type", None) or "application/json",
         delivery_mode=getattr(properties, "delivery_mode", None) or 2,

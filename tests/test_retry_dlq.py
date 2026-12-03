@@ -343,7 +343,7 @@ def test_list_of_empty_dlq_does_not_nack(monkeypatch):
     assert channel.calls == [("get", "analytics.enrolled.dlq", False)]
 
 
-def test_replay_confirms_before_acking_and_drops_death_headers(monkeypatch, capsys):
+def test_replay_confirms_before_acking_and_drops_broker_headers(monkeypatch, capsys):
     body = b'{"event_id":"evt-1"}'
     properties = SimpleNamespace(
         message_id="evt-1",
@@ -354,6 +354,7 @@ def test_replay_confirms_before_acking_and_drops_death_headers(monkeypatch, caps
             "x-death": [{"reason": "delivery_limit", "queue": "notification.enrolled.q"}],
             "x-first-death-reason": "delivery_limit",
             "x-last-death-queue": "notification.enrolled.q",
+            "x-delivery-count": 4,
             "trace": "keep",
         },
     )
