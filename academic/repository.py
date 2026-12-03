@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pymysql.cursors import Cursor
+from pymysql.cursors import Cursor, DictCursor
 
 
 def find_student(cursor: Cursor, student_id: str) -> dict[str, Any] | None:
@@ -88,5 +88,40 @@ def mark_failed(cursor: Cursor, event_id: str, error: str) -> None:
         SET status = 'failed', error = %s
         WHERE event_id = %s
         """,
+        (error, event_id),
+    )
+
+
+def insert_outbox_event(cursor: Cursor, event_id: str, payload: str, created_at: datetime) -> None:
+    cursor.execute(
+        "INSERT INTO outbox (event_id, payload, created_at) VALUES (%s, %s, %s)",
+        (event_id, payload, created_at),
+    )
+
+
+def pending_outbox_events(cursor: DictCursor) -> list[dict[str, Any]]:
+    cursor.execute(
+        """
+        SELECT o.event_id, o.payload, p.mode
+        FROM outbox AS o
+        JOIN published_events AS p ON p.event_id = o.event_id
+        WHERE o.sent_at IS NULL
+        ORDER BY o.id LIMIT 50
+        """
+    )
+    return list(cursor.fetchall())
+
+
+def mark_outbox_sent(cursor: Cursor, event_id: str, sent_at: datetime) -> None:
+    cursor.execute(
+        "UPDATE outbox SET sent_at = %s, last_error = NULL WHERE event_id = %s",
+        (sent_at, event_id),
+    )
+    mark_published(cursor, event_id, sent_at)
+
+
+def record_outbox_error(cursor: Cursor, event_id: str, error: str) -> None:
+    cursor.execute(
+        "UPDATE outbox SET last_error = %s WHERE event_id = %s AND sent_at IS NULL",
         (error, event_id),
     )

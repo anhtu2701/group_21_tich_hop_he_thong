@@ -3,6 +3,7 @@ import dataclasses
 import json
 import os
 import socket
+from unittest.mock import Mock
 
 os.environ.setdefault("RABBITMQ_USER", "u")
 os.environ.setdefault("RABBITMQ_PASSWORD", "p")
@@ -17,6 +18,8 @@ from pika.exceptions import AMQPConnectionError, NackError, UnroutableError
 from academic.main import create_app
 from academic.publisher import PublishError, publish, route_for
 from academic import publisher
+from academic import outbox_relay
+from common.config import Settings
 from common.errors import ConfigError
 
 STUDENT = {
@@ -189,11 +192,84 @@ def test_enroll_publishes_after_commit(monkeypatch, settings):
     assert published[0][1] == "pubsub"
     sql_text = "\n".join(sql for sql, _ in cursor.executed)
     assert "INSERT INTO enrollments" in sql_text
+    assert "INSERT INTO outbox" not in sql_text
     assert "status" in sql_text and "'pending'" in sql_text
     assert "status = 'published'" in sql_text
     assert connection.commits == 2
     assert connection.rollbacks == 0
     assert connection.closed is True
+
+
+def test_outbox_api_commits_one_event(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    cursor = RecordingCursor(STUDENT, COURSE)
+    connection = install_db(monkeypatch, cursor)
+    direct_publish = Mock()
+    monkeypatch.setattr("academic.service.publish", direct_publish)
+    app = create_app(dataclasses.replace(settings, outbox_enabled=True))
+    status, body = call(app, "POST", "/enrollments", VALID_BODY)
+    assert status == 201
+    inserts = [(sql, params) for sql, params in cursor.executed if "INSERT INTO" in sql]
+    assert [sql.split()[2] for sql, _ in inserts] == ["enrollments", "published_events", "outbox"]
+    _, published, outbox = (params for _, params in inserts)
+    assert outbox == (body["event_id"], published[3], published[4])
+    assert json.loads(outbox[1])["event_id"] == published[0] == body["event_id"]
+    assert json.loads(outbox[1])["data"]["enrollment_id"] == published[1] == body["enrollment_id"]
+    assert connection.commits == 1
+    direct_publish.assert_not_called()
+
+
+def test_outbox_write_failure_prevents_commit(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    connection = install_db(monkeypatch, RecordingCursor(STUDENT, COURSE))
+    insert = Mock(side_effect=pymysql.OperationalError(1205, "lock timeout"))
+    monkeypatch.setattr("academic.service.insert_outbox_event", insert)
+    direct_publish = Mock()
+    monkeypatch.setattr("academic.service.publish", direct_publish)
+    app = create_app(dataclasses.replace(settings, outbox_enabled=True))
+    with pytest.raises(pymysql.OperationalError):
+        call(app, "POST", "/enrollments", VALID_BODY)
+    assert connection.commits == 0
+    assert connection.closed
+    direct_publish.assert_not_called()
+
+
+def test_relay_retries_saved_event(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings, valid_event: dict
+) -> None:
+    cursor = RecordingCursor(STUDENT, COURSE)
+    connection = RecordingConnection(cursor)
+    monkeypatch.setattr(outbox_relay, "connect_db", lambda _: connection)
+    row = {"event_id": valid_event["event_id"], "payload": json.dumps(valid_event), "mode": "work_queue"}
+    monkeypatch.setattr(outbox_relay, "pending_outbox_events", lambda _: [row])
+    send = Mock(side_effect=[PublishError("broker down"), None])
+    monkeypatch.setattr(outbox_relay, "publish", send)
+
+    outbox_relay.relay_batch(settings)
+    assert connection.commits == 1
+    assert len(cursor.executed) == 1
+    assert "SET last_error" in cursor.executed[0][0]
+    assert cursor.executed[0][1] == ("broker down", row["event_id"])
+
+    outbox_relay.relay_batch(settings)
+    assert send.call_count == 2
+    assert all(call.args == (settings, valid_event, "work_queue") for call in send.call_args_list)
+    assert "SET sent_at" in cursor.executed[1][0]
+    assert "status = 'published'" in cursor.executed[2][0]
+    assert cursor.executed[1][1] == cursor.executed[2][1]
+    assert cursor.executed[1][1][1] == row["event_id"]
+    assert connection.commits == 2
+
+
+def test_disabled_relay_stays_alive_without_publishing(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    monkeypatch.setattr(outbox_relay, "load_settings", lambda: settings)
+    batch = Mock()
+    idle = Mock()
+    monkeypatch.setattr(outbox_relay, "relay_batch", batch)
+    monkeypatch.setattr(outbox_relay, "wait_forever", idle)
+    outbox_relay.main()
+    idle.assert_called_once_with()
+    batch.assert_not_called()
 
 
 def test_missing_student_returns_404(monkeypatch, settings):

@@ -113,11 +113,11 @@ Trường bắt buộc thiếu hoặc sai kiểu: event không hợp lệ. Trư�
 
 | Mã | Khi nào | Body |
 |---|---|---|
-| 201 | Lưu và publish thành công | `{"enrollment_id": "...", "event_id": "..."}` |
+| 201 | Chế độ trực tiếp đã lưu và publish thành công. Khi bật outbox, đăng ký và sự kiện chờ gửi đã cùng commit | `{"enrollment_id": "...", "event_id": "..."}` |
 | 404 | Sinh viên hoặc học phần không tồn tại | `{"detail": "..."}` |
 | 409 | Đăng ký trùng | `{"detail": "..."}` |
 | 422 | Dữ liệu sai định dạng | mặc định của FastAPI |
-| 503 | Đã lưu nhưng publish thất bại | `{"detail": "...", "enrollment_id": "...", "event_id": "..."}` |
+| 503 | Chế độ trực tiếp đã lưu đăng ký nhưng publish thất bại | `{"detail": "...", "enrollment_id": "...", "event_id": "..."}` |
 
 `GET /health` trả `{"status": "ok"}`.
 
@@ -143,6 +143,16 @@ Một MySQL, năm database.
 | `courses` | `course_code` VARCHAR(10) PK, `course_name` VARCHAR(150), `credits` TINYINT |
 | `enrollments` | `enrollment_id` VARCHAR(16) PK, `student_id` FK, `course_code` FK, `semester` CHAR(6), `created_at` DATETIME(3); UNIQUE(`student_id`,`course_code`,`semester`) |
 | `published_events` | `event_id` CHAR(36) PK, `enrollment_id` VARCHAR(16), `mode` VARCHAR(16), `payload` JSON, `status` VARCHAR(16) (`pending`,`published`,`failed`), `error` TEXT NULL, `created_at` DATETIME(3), `published_at` DATETIME(3) NULL |
+| `outbox` | `id` BIGINT AUTO_INCREMENT PK, `event_id` CHAR(36) UNIQUE FK đến `published_events`, `payload` JSON, `created_at` DATETIME(3), `sent_at` DATETIME(3) NULL, `last_error` TEXT NULL |
+
+Khi bật outbox, API ghi cả ba bảng `enrollments`, `published_events` và `outbox` trong cùng transaction. Relay đọc tối đa 50 dòng có `sent_at IS NULL` theo thứ tự `id` mỗi lượt, nghỉ một giây giữa hai lượt. Mỗi lần gửi dùng payload trong outbox và mode đã lưu trong `published_events`. Lỗi publish được ghi vào `last_error` và sự kiện tiếp tục ở trạng thái `pending`. Sau confirm, relay ghi `sent_at`, xóa `last_error` và cập nhật `published_events` thành `published` trong cùng transaction. Nếu relay dừng giữa confirm và commit, lần gửi tiếp theo dùng lại cùng `event_id`. Các dòng `failed` của chế độ trực tiếp nằm ngoài outbox.
+
+Volume MySQL mới tự chạy `infra/mysql/init/04-outbox.sql`. Với volume đang có dữ liệu, chạy hai lệnh sau từ PowerShell trước khi bật outbox. File SQL dùng `CREATE TABLE IF NOT EXISTS` và giữ nguyên dữ liệu hiện có.
+
+```powershell
+docker compose up -d --wait mysql
+docker compose exec -T mysql sh -c 'export MYSQL_PWD=$MYSQL_ROOT_PASSWORD; exec mysql -uroot < /docker-entrypoint-initdb.d/04-outbox.sql'
+```
 
 ### Bảng chung trong database của mọi consumer
 
@@ -208,6 +218,7 @@ Lỗi không xác định in thêm traceback nhiều dòng ra stdout ngay trư�
 | Biến | Dùng bởi | Mặc định |
 |---|---|---|
 | `MODE` | Compose, gán vào `PUBLISH_MODE` và `CONSUME_MODE` | `pubsub` |
+| `OUTBOX_ENABLED` | Academic API và relay, nhận `true` hoặc `false` | `false` |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT` | tất cả | `rabbitmq`, `5672` |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | tất cả | bắt buộc |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | service có DB | `mysql`, `3306` |
@@ -238,7 +249,7 @@ Khi test lỗi chỉ bật `FAULT_MODE` cho **một service**.
 | Profile | Service |
 |---|---|
 | (mặc định) | `rabbitmq`, `mysql`, `mailpit` |
-| `core` | `academic`, `finance-worker-1`, `finance-worker-2`, `finance-worker-3` |
+| `core` | `academic`, `academic-relay`, `finance-worker-1`, `finance-worker-2`, `finance-worker-3` |
 | `pubsub` | `notification`, `analytics` |
 | `lms` | `lms` |
 | `monitoring` | `prometheus`, `grafana` |
@@ -252,3 +263,5 @@ MODE=pubsub docker compose --profile lms up -d --build --no-deps lms
 Đổi kịch bản: `make down` trước, reset dữ liệu rồi khởi động lại.
 
 Consumer dùng `restart: "no"` để việc kill worker khi test không bị Compose tự bật lại.
+
+`academic-relay` chạy một instance từ cùng image với `academic`. Khi `OUTBOX_ENABLED=false` nó vẫn giữ container chạy và không gửi gì, để `docker compose up --wait` không coi nó là đã thoát.

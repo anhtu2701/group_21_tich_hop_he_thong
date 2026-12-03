@@ -11,6 +11,7 @@ from academic.repository import (
     find_course,
     find_student,
     insert_enrollment,
+    insert_outbox_event,
     insert_published_event,
     mark_failed,
     mark_published,
@@ -81,6 +82,7 @@ def enroll(settings: Settings, request: EnrollmentRequest) -> dict[str, str]:
             }
         )
         created_at = _utc_now()
+        payload = json.dumps(event)
         try:
             with connection.cursor() as cursor:
                 insert_enrollment(
@@ -96,21 +98,26 @@ def enroll(settings: Settings, request: EnrollmentRequest) -> dict[str, str]:
                     event["event_id"],
                     enrollment_id,
                     settings.publish_mode,
-                    json.dumps(event),
+                    payload,
                     created_at,
                 )
+                if settings.outbox_enabled:
+                    insert_outbox_event(cursor, event["event_id"], payload, created_at)
             connection.commit()
         except IntegrityError as exc:
             connection.rollback()
             if _is_duplicate(exc):
                 raise ConflictError("enrollment already exists") from exc
             raise
+        result = {"enrollment_id": enrollment_id, "event_id": event["event_id"]}
+        if settings.outbox_enabled:
+            return result
         try:
             publish(settings, event, settings.publish_mode)
         except PublishError as exc:
             _mark_failed(connection, event["event_id"], str(exc))
             raise PublishFailed(str(exc), enrollment_id, event["event_id"]) from exc
         _mark_published(connection, event["event_id"], _utc_now())
-        return {"enrollment_id": enrollment_id, "event_id": event["event_id"]}
+        return result
     finally:
         connection.close()

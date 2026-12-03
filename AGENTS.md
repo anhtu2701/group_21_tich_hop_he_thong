@@ -57,7 +57,7 @@ Giải thích thiết kế viết trong `docs/` hoặc mô tả PR. Shebang khô
 - BR-05: `semester` có dạng `YYYY-N`, `N` từ 1 đến 3. Dữ liệu sai định dạng bị từ chối (HTTP 422).
 - BR-06: Chỉ phát `student.enrolled` sau khi bản ghi đăng ký đã commit.
 - BR-07: Mỗi đăng ký thành công sinh đúng một `event_id`. Gửi lại phải giữ nguyên `event_id`.
-- BR-08: Phát sự kiện thất bại thì không được báo thành công. Ghi trạng thái `failed` và trả HTTP 503.
+- BR-08: Với `OUTBOX_ENABLED=false`, phát sự kiện thất bại thì ghi `failed` và trả HTTP 503. Với `OUTBOX_ENABLED=true`, trả HTTP 201 sau khi đăng ký, sự kiện `pending` và outbox cùng commit. Relay gửi lại khi lỗi và chỉ ghi `published` sau khi broker xác nhận.
 
 ### Finance
 
