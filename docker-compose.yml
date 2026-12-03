@@ -185,6 +185,38 @@ services:
       FAULT_COURSE_CODE: ${FAULT_COURSE_CODE:-}
       FAULT_FAIL_TIMES: ${FAULT_FAIL_TIMES:-2}
 
+  lms:
+    profiles: ["lms"]
+    build:
+      context: .
+      dockerfile: infra/python.Dockerfile
+      args:
+        SERVICE: lms
+    command: ["python", "-m", "lms.worker"]
+    restart: "no"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: lms_db
+      DB_USER: lms_user
+      DB_PASSWORD: ${LMS_DB_PASSWORD:?}
+      CONSUME_MODE: ${MODE:-pubsub}
+      WORKER_ID: lms
+      METRICS_PORT: "9100"
+      PROCESSING_DELAY_MS: ${PROCESSING_DELAY_MS:-0}
+      FAULT_MODE: ${FAULT_MODE:-none}
+      FAULT_COURSE_CODE: ${FAULT_COURSE_CODE:-}
+      FAULT_FAIL_TIMES: ${FAULT_FAIL_TIMES:-2}
+
 volumes:
   rabbitmq_data:
   mysql_data:
