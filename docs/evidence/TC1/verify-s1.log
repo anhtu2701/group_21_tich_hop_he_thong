@@ -1,0 +1,6 @@
+scenario=s1 expected=100 expect_clean=True
+[finance] PASS queue=s1.finance.work success=100/100 missing=0 duplicate_success=0
+  workers: finance-worker-1=33, finance-worker-2=33, finance-worker-3=34
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+  tuition_charges: ok=100/100 missing=0 duplicate=0
+RESULT: PASS

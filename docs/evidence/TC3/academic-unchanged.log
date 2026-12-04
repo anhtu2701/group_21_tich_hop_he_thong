@@ -1,0 +1,22 @@
+]633;E;{   echo "=== BEFORE LMS ==="\x3b   echo "2026-12-04T17:42:31.856727314Z sha256:074de98987b1545cb41f60c830518f81676aa8be2e32a78c617e60a205d0e6c0"\x3b   echo "=== AFTER LMS ==="\x3b   echo "2026-12-04T17:42:31.856727314Z sha256:074de98987b1545cb41f60c830518f81676aa8be2e32a78c617e60a205d0e6c0"\x3b   echo "=== COMMIT T09 (THHT-15) DIFF STAT ON academic/ AND common/ ==="\x3b   git show --first-parent --stat "$COMMIT_T09" -- academic common\x3b   echo "=== COMMIT T09 (THHT-15) FILES CHANGED ==="\x3b   git show --first-parent --stat "$COMMIT_T09"\x3b } > docs/evidence/TC3/academic-unchanged.log;c00d1472-f838-4549-b253-bbc916bc3659]633;C=== BEFORE LMS ===
+2026-12-04T17:42:31.856727314Z sha256:074de98987b1545cb41f60c830518f81676aa8be2e32a78c617e60a205d0e6c0
+=== AFTER LMS ===
+2026-12-04T17:42:31.856727314Z sha256:074de98987b1545cb41f60c830518f81676aa8be2e32a78c617e60a205d0e6c0
+=== COMMIT T09 (THHT-15) DIFF STAT ON academic/ AND common/ ===
+=== COMMIT T09 (THHT-15) FILES CHANGED ===
+commit b97b62fabd695cf0f8124bb3783faeea93def6c5
+Merge: 703b759 1f858d0
+Author: Sotatek-TuHoang2 <tu.hoang2@sotatek.com>
+Date:   Thu Dec 3 17:21:57 2026 +0700
+
+    Merge pull request #13 from anhtu2701/feature/THHT-15-them-lms
+    
+    THHT-15: add lms subscriber service
+
+ docker-compose.yml      | 32 ++++++++++++++++++++
+ lms/__init__.py         |  0
+ lms/handler.py          | 11 +++++++
+ lms/worker.py           | 24 +++++++++++++++
+ notification/handler.py |  2 +-
+ tests/test_lms.py       | 77 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 145 insertions(+), 1 deletion(-)

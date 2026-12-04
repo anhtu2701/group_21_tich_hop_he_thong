@@ -1,0 +1,12 @@
+scenario=s2 expected=20 expect_clean=False
+[finance] PASS queue=finance.enrolled.q success=20/20 missing=0 duplicate_success=0
+  workers: finance-worker-1=7, finance-worker-2=7, finance-worker-3=6
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+  tuition_charges: ok=20/20 missing=0 duplicate=0
+[notification] PASS queue=notification.enrolled.q success=20/20 missing=0 duplicate_success=0
+  workers: notification=20
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+[analytics] PASS queue=analytics.enrolled.q success=20/20 missing=0 duplicate_success=0
+  workers: analytics=20
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+RESULT: PASS
