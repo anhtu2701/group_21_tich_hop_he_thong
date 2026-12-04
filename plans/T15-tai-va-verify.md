@@ -56,7 +56,7 @@ export RABBITMQ_HOST=localhost DB_HOST=localhost DB_PORT=3307
 .venv/bin/python -m scripts.verify --run artifacts/run-....json --scenario s2 --services finance,notification,analytics
 ```
 
-Kết nối bằng user `verifier`. Chờ tối đa `--timeout` (mặc định 60 giây) cho tới khi đủ.
+Kết nối DB bằng user `verifier`. Chờ tối đa `--timeout` (mặc định 60 giây) cho tới khi đủ, queue chính không còn message chờ giao (đọc trực tiếp từ broker) và kết quả không đổi trong 3 giây.
 
 | Kiểm tra | s1 | s2 |
 |---|---|---|

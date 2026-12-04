@@ -42,6 +42,8 @@ make venv
 
 Trên Windows PowerShell, thay `.venv/bin/python` bằng `.\.venv\Scripts\python.exe` (tạo `.venv` bằng `py -m venv .venv`). Nên dừng consumer trước khi chạy `scripts.reset --yes`.
 
+`scripts.verify` chỉ kết luận khi queue chính của từng service đã không còn message chờ giao (đọc trực tiếp từ broker) và kết quả không đổi trong 3 giây. Mã thoát: `0` PASS, `1` FAIL, `2` không đối chiếu được.
+
 ## Cấu trúc
 
 ```text

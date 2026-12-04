@@ -1,9 +1,9 @@
 import json
-import shutil
 import threading
-from collections.abc import Iterator
+from collections.abc import Sequence
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -19,16 +19,6 @@ from scripts.verify import (
     format_report,
     resolve_targets,
 )
-
-
-@pytest.fixture
-def work_dir() -> Iterator[Path]:
-    base = Path(__file__).resolve().parents[1] / "artifacts" / f"pytest-{uuid4().hex}"
-    base.mkdir(parents=True, exist_ok=True)
-    try:
-        yield base
-    finally:
-        shutil.rmtree(base, ignore_errors=True)
 
 
 def make_run(ids: list[str], requested: int | None = None, failures: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -83,8 +73,8 @@ def test_s2_passes_when_all_subscribers_have_complete_event_set() -> None:
     assert len(report.services) == 4
 
 
-def test_empty_run_never_passes(work_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    empty_file = work_dir / "run-empty.json"
+def test_empty_run_never_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    empty_file = tmp_path / "run-empty.json"
     empty_file.write_text(
         json.dumps({"run_id": "empty", "requested": 0, "events": [], "failures": []}),
         encoding="utf-8",
@@ -221,7 +211,7 @@ def test_build_enrollment_pairs_enforces_uniqueness_and_limits() -> None:
 
 
 def test_load_main_returns_nonzero_when_any_request_fails(
-    work_dir: Path,
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     responses = iter(
@@ -231,7 +221,7 @@ def test_load_main_returns_nonzero_when_any_request_fails(
         ]
     )
     monkeypatch.setattr(load, "post_enrollment", lambda *args, **kwargs: next(responses))
-    out_file = work_dir / "run.json"
+    out_file = tmp_path / "run.json"
     code = load.main(["--count", "2", "--semester", "2026-1", "--output", str(out_file)])
     assert code == 1
     saved = json.loads(out_file.read_text(encoding="utf-8"))
@@ -324,7 +314,7 @@ def test_reset_purges_only_existing_queues_passively() -> None:
     assert len(conn.declared_passive) == len(reset.KNOWN_QUEUES)
 
 
-def test_load_over_real_http_and_verify_polling_cycle(work_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_load_over_real_http_and_verify_polling_cycle(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     created_ids: list[str] = []
 
     class EnrollmentHandler(BaseHTTPRequestHandler):
@@ -350,7 +340,7 @@ def test_load_over_real_http_and_verify_polling_cycle(work_dir: Path, capsys: py
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        run_path = work_dir / "http-run.json"
+        run_path = tmp_path / "http-run.json"
         exit_code = load.main(
             [
                 "--count",
@@ -410,8 +400,91 @@ def test_load_over_real_http_and_verify_polling_cycle(work_dir: Path, capsys: py
         targets=[S1_TARGET],
         timeout=5.0,
         expect_clean=True,
+        depth_reader=drained,
+        settle_seconds=0.0,
     )
     assert poll_calls >= 2
     assert report.passed is True
     assert report.services[0].success_count == 3
 
+
+
+def drained(queues: Sequence[str]) -> dict[str, int]:
+    return {queue: 0 for queue in queues}
+
+
+class StaticCursor:
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+        self.rows = rows
+        self.result: list[tuple[Any, ...]] = []
+
+    def execute(self, sql: str, params: tuple[Any, ...]) -> None:
+        self.result = self.rows if "delivery_log" in sql else [("id-1", 1)]
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return self.result
+
+    def close(self) -> None:
+        pass
+
+
+class StaticConnection:
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+        self.rows = rows
+
+    def cursor(self) -> StaticCursor:
+        return StaticCursor(self.rows)
+
+
+def poll_once(connection: StaticConnection, depth_reader: Any, settle_seconds: float) -> verify.VerificationReport:
+    return verify.poll_verification(
+        connection=connection,
+        scenario="s1",
+        run_data=make_run(["id-1"]),
+        targets=[S1_TARGET],
+        timeout=0.0,
+        expect_clean=True,
+        depth_reader=depth_reader,
+        settle_seconds=settle_seconds,
+    )
+
+
+def test_undrained_queue_fails_even_when_all_events_succeeded() -> None:
+    connection = StaticConnection([("id-1", "finance-worker-1", "success", 0)])
+    report = poll_once(connection, lambda queues: {queue: 1 for queue in queues}, 0.0)
+    assert report.passed is False
+    assert "queue_not_drained: s1.finance.work messages=1" in format_report(report)
+
+
+def test_late_duplicate_delivery_is_caught_during_settle_window() -> None:
+    rows: list[tuple[Any, ...]] = [("id-1", "finance-worker-1", "success", 0)]
+    reads = 0
+
+    def redeliver_after_first_read(queues: Sequence[str]) -> dict[str, int]:
+        nonlocal reads
+        reads += 1
+        if reads == 1:
+            rows.append(("id-1", "finance-worker-2", "duplicate", 1))
+        return drained(queues)
+
+    report = poll_once(StaticConnection(rows), redeliver_after_first_read, 0.6)
+    assert report.passed is False
+    assert report.services[0].status_counts["duplicate"] == 1
+
+
+def test_read_queue_depths_reports_ready_messages_and_ignores_missing_queues() -> None:
+    class Channel:
+        is_open = True
+
+        def queue_declare(self, queue: str, passive: bool) -> Any:
+            assert passive is True
+            if queue == "absent":
+                self.is_open = False
+                raise ChannelClosedByBroker(404, "NOT_FOUND")
+            return SimpleNamespace(method=SimpleNamespace(message_count=2))
+
+        def close(self) -> None:
+            self.is_open = False
+
+    connection = SimpleNamespace(channel=Channel)
+    assert verify.read_queue_depths(connection, ["present", "absent"]) == {"present": 2, "absent": 0}

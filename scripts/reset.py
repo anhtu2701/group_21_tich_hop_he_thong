@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
 
 import pymysql
 from pika.adapters.blocking_connection import BlockingConnection
-from pika.exceptions import ChannelClosedByBroker
+from pika.exceptions import AMQPError, ChannelClosedByBroker
 from pymysql.connections import Connection
 
 from common.config import load_settings
@@ -128,6 +128,19 @@ def purge_existing_queues(connection: BlockingConnection) -> list[str]:
     return purged
 
 
+def run_reset(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    settings = load_settings(env)
+    with closing(connect_root_db(env)) as db_conn:
+        cleared = clear_databases(db_conn)
+    rabbit_conn = connect(settings)
+    try:
+        purged = purge_existing_queues(rabbit_conn)
+    finally:
+        if rabbit_conn.is_open:
+            rabbit_conn.close()
+    return cleared, purged
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="reset")
     parser.add_argument("--yes", action="store_true")
@@ -140,18 +153,11 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         sys.stderr.write("reset requires --yes\n")
         return 2
 
-    resolved_env = resolve_reset_env(env)
-    settings = load_settings(resolved_env)
-
-    with closing(connect_root_db(resolved_env)) as db_conn:
-        cleared = clear_databases(db_conn)
-
-    rabbit_conn = connect(settings)
     try:
-        purged = purge_existing_queues(rabbit_conn)
-    finally:
-        if rabbit_conn.is_open:
-            rabbit_conn.close()
+        cleared, purged = run_reset(resolve_reset_env(env))
+    except (ConfigError, pymysql.MySQLError, AMQPError, OSError) as exc:
+        sys.stderr.write(f"reset failed: {type(exc).__name__}: {exc}\n")
+        return 1
 
     purged_text = ", ".join(purged) if purged else "none"
     sys.stdout.write(f"cleared_tables={len(cleared)} purged_queues={purged_text}\n")

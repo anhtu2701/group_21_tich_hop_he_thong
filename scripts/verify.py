@@ -3,9 +3,9 @@ import json
 import os
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +14,16 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import pymysql
+from pika.adapters.blocking_connection import BlockingConnection
+from pika.exceptions import AMQPError, ChannelClosedByBroker
 from pymysql.connections import Connection
 
+from common.config import load_settings
 from common.errors import ConfigError
+from common.rabbit import connect
 
 POLL_INTERVAL_SECONDS = 0.5
+SETTLE_SECONDS = 3.0
 DEFAULT_S2_SERVICES = ("finance", "notification", "analytics")
 TRACKED_STATUSES = ("duplicate", "retry", "rejected", "received")
 
@@ -46,7 +51,6 @@ class ServiceReport:
     success_count: int
     missing_ids: list[str]
     duplicate_success_ids: list[str]
-    unexpected_ids: list[str]
     worker_counts: dict[str, int]
     redelivered_count: int
     status_counts: dict[str, int]
@@ -66,6 +70,7 @@ class VerificationReport:
     run_errors: list[str]
     services: list[ServiceReport]
     passed: bool
+    undrained: dict[str, int] = field(default_factory=dict)
 
 
 S1_TARGET = ServiceTarget("finance", "finance_db", "s1.finance.work")
@@ -97,6 +102,8 @@ def resolve_host_env(env: Mapping[str, str] | None = None, dotenv_path: Path | N
         merged.update(os.environ)
     else:
         merged.update(env)
+    if not merged.get("RABBITMQ_HOST"):
+        merged["RABBITMQ_HOST"] = "localhost"
     if not merged.get("DB_HOST"):
         merged["DB_HOST"] = "localhost"
     if not merged.get("DB_PORT"):
@@ -181,14 +188,12 @@ def evaluate_service(
 ) -> ServiceReport:
     expected_set = set(expected_ids)
     success_per_id: dict[str, int] = {event_id: 0 for event_id in expected_set}
-    unexpected_ids: set[str] = set()
     worker_counts: dict[str, int] = {}
     status_counts: dict[str, int] = {status: 0 for status in TRACKED_STATUSES}
     redelivered_count = 0
 
     for row in rows:
         if row.event_id not in expected_set:
-            unexpected_ids.add(row.event_id)
             continue
         if row.redelivered:
             redelivered_count += 1
@@ -230,7 +235,6 @@ def evaluate_service(
         bool(expected_set)
         and not missing_ids
         and not duplicate_success_ids
-        and not unexpected_ids
         and not missing_charge_ids
         and not duplicate_charge_ids
         and not clean_violations
@@ -243,7 +247,6 @@ def evaluate_service(
         success_count=exact_success_count,
         missing_ids=missing_ids,
         duplicate_success_ids=duplicate_success_ids,
-        unexpected_ids=sorted(unexpected_ids),
         worker_counts=dict(sorted(worker_counts.items())),
         redelivered_count=redelivered_count,
         status_counts=status_counts,
@@ -364,6 +367,22 @@ def fetch_charge_counts(connection: Connection, expected_ids: Sequence[str]) -> 
         return {str(event_id): int(count) for event_id, count in cursor.fetchall()}
 
 
+def read_queue_depths(connection: BlockingConnection, queues: Sequence[str]) -> dict[str, int]:
+    depths: dict[str, int] = {}
+    for queue in queues:
+        channel = connection.channel()
+        try:
+            depths[queue] = channel.queue_declare(queue=queue, passive=True).method.message_count
+        except ChannelClosedByBroker as exc:
+            if exc.reply_code != 404:
+                raise
+            depths[queue] = 0
+        finally:
+            if channel.is_open:
+                channel.close()
+    return depths
+
+
 def poll_verification(
     connection: Connection,
     scenario: str,
@@ -371,6 +390,8 @@ def poll_verification(
     targets: Sequence[ServiceTarget],
     timeout: float,
     expect_clean: bool,
+    depth_reader: Callable[[Sequence[str]], dict[str, int]],
+    settle_seconds: float = SETTLE_SECONDS,
 ) -> VerificationReport:
     expected_ids, run_errors = extract_expected_ids(run_data)
     if run_errors:
@@ -383,8 +404,10 @@ def poll_verification(
             passed=False,
         )
 
-    deadline = time.monotonic() + max(timeout, 0.0)
+    deadline = time.monotonic() + max(timeout, settle_seconds)
     needs_finance = any(target.service == "finance" for target in targets)
+    previous: VerificationReport | None = None
+    stable_since = time.monotonic()
     while True:
         rows_by_service = {
             target.service: fetch_delivery_rows(connection, target, expected_ids)
@@ -399,8 +422,17 @@ def poll_verification(
             charge_counts=charges,
             expect_clean=expect_clean,
         )
-        if not has_pending_work(report) or time.monotonic() >= deadline:
+        depths = depth_reader([target.queue for target in targets])
+        undrained = {queue: depth for queue, depth in depths.items() if depth > 0}
+        busy = has_pending_work(report) or bool(undrained)
+        now = time.monotonic()
+        if busy or report != previous:
+            stable_since = now
+        previous = report
+        if not busy and now - stable_since >= settle_seconds:
             return report
+        if now >= deadline:
+            return replace(report, passed=report.passed and not undrained, undrained=undrained)
         time.sleep(POLL_INTERVAL_SECONDS)
 
 
@@ -440,14 +472,15 @@ def format_report(report: VerificationReport) -> str:
             lines.append(f"  missing_ids: {', '.join(svc.missing_ids)}")
         if svc.duplicate_success_ids:
             lines.append(f"  duplicate_success_ids: {', '.join(svc.duplicate_success_ids)}")
-        if svc.unexpected_ids:
-            lines.append(f"  unexpected_ids: {', '.join(svc.unexpected_ids)}")
         if svc.missing_charge_ids:
             lines.append(f"  missing_charge_ids: {', '.join(svc.missing_charge_ids)}")
         if svc.duplicate_charge_ids:
             lines.append(f"  duplicate_charge_ids: {', '.join(svc.duplicate_charge_ids)}")
         if svc.clean_violations:
             lines.append(f"  clean_violations: {', '.join(svc.clean_violations)}")
+
+    for queue, depth in report.undrained.items():
+        lines.append(f"queue_not_drained: {queue} messages={depth}")
 
     lines.append("RESULT: PASS" if report.passed else "RESULT: FAIL")
     return "\n".join(lines) + "\n"
@@ -495,20 +528,20 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
 
     resolved_env = resolve_host_env(env)
     try:
-        connection = connect_verifier(resolved_env)
-    except (ConfigError, pymysql.MySQLError) as exc:
-        sys.stderr.write(f"database connection failed: {exc}\n")
+        with closing(connect_verifier(resolved_env)) as connection:
+            with closing(connect(load_settings(resolved_env), attempts=2)) as broker:
+                report = poll_verification(
+                    connection=connection,
+                    scenario=args.scenario,
+                    run_data=run_data,
+                    targets=targets,
+                    timeout=args.timeout,
+                    expect_clean=args.expect_clean,
+                    depth_reader=lambda queues: read_queue_depths(broker, queues),
+                )
+    except (ConfigError, pymysql.MySQLError, AMQPError, OSError) as exc:
+        sys.stderr.write(f"verification could not complete: {type(exc).__name__}: {exc}\n")
         return 2
-
-    with closing(connection):
-        report = poll_verification(
-            connection=connection,
-            scenario=args.scenario,
-            run_data=run_data,
-            targets=targets,
-            timeout=args.timeout,
-            expect_clean=args.expect_clean,
-        )
     sys.stdout.write(format_report(report))
     return 0 if report.passed else 1
 
