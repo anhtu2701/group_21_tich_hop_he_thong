@@ -260,6 +260,12 @@ MODE=pubsub docker compose --profile core --profile pubsub up -d --build
 MODE=pubsub docker compose --profile lms up -d --build --no-deps lms
 ```
 
+```bash
+docker compose --profile monitoring up -d
+```
+
+Prometheus ở `http://localhost:9090`, Grafana ở `http://localhost:3001` (user `admin`, mật khẩu là `GRAFANA_PASSWORD`). Prometheus lấy số liệu RabbitMQ từ `rabbitmq:15692`, cổng này không mở ra máy host. Dashboard `Topic 07 - RabbitMQ queues` và datasource `prometheus` được provision tự động từ `monitoring/grafana`. Tắt profile `monitoring` thì luồng chính không bị ảnh hưởng. Nếu rabbitmq hoặc prometheus báo `eacces` / `permission denied` khi đọc file mount thì chạy `chmod -R a+rX monitoring infra`.
+
 Đổi kịch bản: `make down` trước, reset dữ liệu rồi khởi động lại.
 
 Consumer dùng `restart: "no"` để việc kill worker khi test không bị Compose tự bật lại.
