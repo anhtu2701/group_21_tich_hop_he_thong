@@ -215,3 +215,102 @@ def test_redelivery_info_is_logged(wire, settings, valid_event, capsys):
 )
 def test_read_delivery_count(headers, expected):
     assert read_delivery_count(SimpleNamespace(headers=headers)) == expected
+
+
+def sample(name, **labels):
+    from prometheus_client import REGISTRY
+
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
+def run_and_count(ch, settings, handler, info, body, status):
+    before = sample("events_processed_total", service=info.service, status=status)
+    others_before = sum(
+        sample("events_processed_total", service=info.service, status=s)
+        for s in ("success", "duplicate", "retry", "rejected")
+    )
+    process_delivery(ch, settings, handler, info, body)
+    after = sample("events_processed_total", service=info.service, status=status)
+    others_after = sum(
+        sample("events_processed_total", service=info.service, status=s)
+        for s in ("success", "duplicate", "retry", "rejected")
+    )
+    return after - before, others_after - others_before
+
+
+def test_metrics_count_success_once(wire, settings, info, valid_event):
+    db, ch = wire()
+    delta, total = run_and_count(ch, settings, lambda c, e: None, info, json.dumps(valid_event).encode(), "success")
+    assert (delta, total) == (1, 1)
+
+
+def test_metrics_count_duplicate_once(wire, settings, info, valid_event, monkeypatch):
+    db, ch = wire()
+    monkeypatch.setattr(consumer, "claim_event", lambda cursor, service, event_id: False)
+    delta, total = run_and_count(ch, settings, lambda c, e: None, info, json.dumps(valid_event).encode(), "duplicate")
+    assert (delta, total) == (1, 1)
+
+
+def test_metrics_count_retry_once(wire, settings, info, valid_event):
+    db, ch = wire()
+
+    def handler(cur, ev):
+        raise TransientError("smtp down")
+
+    delta, total = run_and_count(ch, settings, handler, info, json.dumps(valid_event).encode(), "retry")
+    assert (delta, total) == (1, 1)
+
+
+def test_metrics_count_rejected_once(wire, settings, info):
+    db, ch = wire()
+    delta, total = run_and_count(ch, settings, lambda c, e: None, info, b"{bad", "rejected")
+    assert (delta, total) == (1, 1)
+
+
+def test_metrics_observe_duration_before_ack(wire, settings, info, valid_event):
+    db, ch = wire()
+    before = sample("event_processing_seconds_count", service=info.service)
+    process_delivery(ch, settings, lambda c, e: None, info, json.dumps(valid_event).encode())
+    assert sample("event_processing_seconds_count", service=info.service) - before == 1
+
+
+def test_metrics_have_no_event_id_label():
+    from common.metrics import EVENT_PROCESSING_SECONDS, EVENTS_PROCESSED
+
+    assert EVENTS_PROCESSED._labelnames == ("service", "status")
+    assert EVENT_PROCESSING_SECONDS._labelnames == ("service",)
+
+
+def test_metrics_server_failure_is_logged_and_raised(monkeypatch, capsys):
+    from common import metrics
+
+    def boom(port):
+        raise OSError("address already in use")
+
+    monkeypatch.setattr(metrics, "start_http_server", boom)
+    with pytest.raises(OSError):
+        metrics.start_metrics_server(9100)
+    assert "cannot start metrics server on port 9100" in capsys.readouterr().err
+
+
+def test_initialize_metrics_exposes_every_status_at_zero():
+    from common.metrics import STATUSES, initialize_metrics
+
+    initialize_metrics("zero-service")
+    for status in STATUSES:
+        assert sample("events_processed_total", service="zero-service", status=status) == 0.0
+    from prometheus_client import REGISTRY
+
+    assert REGISTRY.get_sample_value("event_processing_seconds_count", {"service": "zero-service"}) == 0.0
+    assert REGISTRY.get_sample_value(
+        "events_processed_total", {"service": "zero-service", "status": "retry"}
+    ) is not None
+
+
+def test_run_consumer_initializes_metrics_before_serving(monkeypatch, settings):
+    order = []
+    monkeypatch.setattr(consumer, "initialize_metrics", lambda service: order.append(("init", service)))
+    monkeypatch.setattr(consumer, "start_metrics_server", lambda port: order.append(("serve", port)))
+    monkeypatch.setattr(consumer, "_consume", lambda *args: order.append(("consume",)))
+    consumer.run_consumer(settings, "finance", "q", "dlq", lambda c, e: None)
+    assert order == [("init", "finance"), ("serve", settings.metrics_port), ("consume",)]

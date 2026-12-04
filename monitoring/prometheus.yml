@@ -11,3 +11,12 @@ scrape_configs:
       family: ["queue_coarse_metrics", "queue_consumer_count"]
     static_configs:
       - targets: ["rabbitmq:15692"]
+  - job_name: workers
+    static_configs:
+      - targets:
+          - finance-worker-1:9100
+          - finance-worker-2:9100
+          - finance-worker-3:9100
+          - notification:9100
+          - analytics:9100
+          - lms:9100

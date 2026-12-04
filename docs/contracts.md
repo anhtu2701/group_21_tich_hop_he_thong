@@ -207,6 +207,7 @@ Lỗi không xác định in thêm traceback nhiều dòng ra stdout ngay trư�
 | `common/db.py` | `connect_db(settings)` | T03 |
 | `common/errors.py` | `TransientError`, `PermanentError` | T03 |
 | `common/faults.py` | gây lỗi theo `FAULT_MODE` | T10, mở rộng ở T11 |
+| `common/metrics.py` | `record_delivery(service, status, elapsed_seconds) -> None`, `start_metrics_server(port) -> None` | T14 |
 | `common/consumer.py` | `run_consumer(settings, service, queue, dlq, handler, binding_key=None)` | T03, mở rộng ở T10, T11, T14 |
 
 `handler(cursor, event: dict) -> None` chạy trong transaction do `run_consumer` quản lý. Handler không tự commit, không ack.
@@ -265,6 +266,8 @@ docker compose --profile monitoring up -d
 ```
 
 Prometheus ở `http://localhost:9090`, Grafana ở `http://localhost:3001` (user `admin`, mật khẩu là `GRAFANA_PASSWORD`). Prometheus lấy số liệu RabbitMQ từ `rabbitmq:15692`, cổng này không mở ra máy host. Dashboard `Topic 07 - RabbitMQ queues` và datasource `prometheus` được provision tự động từ `monitoring/grafana`. Tắt profile `monitoring` thì luồng chính không bị ảnh hưởng. Nếu rabbitmq hoặc prometheus báo `eacces` / `permission denied` khi đọc file mount thì chạy `chmod -R a+rX monitoring infra`.
+
+Mỗi consumer mở `METRICS_PORT` (mặc định `9100`, không mở ra máy host) và Prometheus lấy số liệu qua job `workers`. `events_processed_total{service, status}` tăng đúng một lần cho mỗi lần giao, với `status` là `success`, `duplicate`, `retry` hoặc `rejected`. `event_processing_seconds{service}` đo từ lúc nhận đến trước ack hoặc reject. Không có label `event_id`. Counter về 0 khi worker khởi động lại, nên Grafana không dùng để đối chiếu chính xác số event.
 
 Đổi kịch bản: `make down` trước, reset dữ liệu rồi khởi động lại.
 

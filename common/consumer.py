@@ -3,7 +3,7 @@ import time
 import traceback
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pymysql
@@ -17,6 +17,7 @@ from common.events import InvalidEvent, parse_event
 from common.faults import fault_after_commit, fault_before_handler
 from common.idempotency import claim_event
 from common.logging import log_event
+from common.metrics import initialize_metrics, record_delivery, start_metrics_server
 from common.rabbit import connect, declare_consumer_queue
 
 Handler = Callable[[Any, dict[str, Any]], None]
@@ -41,6 +42,7 @@ class DeliveryInfo:
     redelivered: bool
     delivery_count: int
     event_id: str | None
+    started_at: float = field(default_factory=time.monotonic)
 
 
 def read_delivery_count(properties: Any) -> int:
@@ -128,6 +130,10 @@ def run_transaction(
         raise
 
 
+def _observe(info: DeliveryInfo, status: str) -> None:
+    record_delivery(info.service, status, time.monotonic() - info.started_at)
+
+
 def _reject(channel: BlockingChannel, info: DeliveryInfo, requeue: bool) -> None:
     channel.basic_reject(delivery_tag=info.delivery_tag, requeue=requeue)
 
@@ -144,6 +150,7 @@ def _fail(
     if db is not None:
         _finish_log(db, log_id, status, error)
     _emit(info, status, error, event_id)
+    _observe(info, status)
     _reject(channel, info, requeue=status == "retry")
 
 
@@ -194,10 +201,12 @@ def process_delivery(
         if not processed:
             _finish_log(db, log_id, "duplicate", None)
             _emit(info, "duplicate", None, event_id)
+            _observe(info, "duplicate")
             channel.basic_ack(delivery_tag=info.delivery_tag)
             return
         _emit(info, "success", None, event_id)
         fault_after_commit(settings, event, info.redelivered)
+        _observe(info, "success")
         channel.basic_ack(delivery_tag=info.delivery_tag)
 
 
@@ -242,6 +251,8 @@ def run_consumer(
     handler: Handler,
     binding_key: str | None = None,
 ) -> None:
+    initialize_metrics(service)
+    start_metrics_server(settings.metrics_port)
     while True:
         try:
             _consume(settings, service, queue, dlq, handler, binding_key)
