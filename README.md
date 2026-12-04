@@ -28,6 +28,20 @@ make ps
 
 Dừng: `make down`. Xóa cả dữ liệu: `make reset`.
 
+## Tạo tải, đối chiếu và reset dữ liệu
+
+Các script chạy trên máy host và tự đọc cấu hình từ `.env` (mặc định kết nối `localhost:3307` cho MySQL và `localhost:5672` cho RabbitMQ khi biến môi trường chưa được ghi đè):
+
+```bash
+make venv
+.venv/bin/python -m scripts.reset --yes
+.venv/bin/python -m scripts.load --count 100 --semester 2026-1
+.venv/bin/python -m scripts.verify --run artifacts/run-<timestamp>.json --scenario s1 --expect-clean
+.venv/bin/python -m scripts.verify --run artifacts/run-<timestamp>.json --scenario s2 --services finance,notification,analytics
+```
+
+Trên Windows PowerShell, thay `.venv/bin/python` bằng `.\.venv\Scripts\python.exe` (tạo `.venv` bằng `py -m venv .venv`). Nên dừng consumer trước khi chạy `scripts.reset --yes`.
+
 ## Cấu trúc
 
 ```text
