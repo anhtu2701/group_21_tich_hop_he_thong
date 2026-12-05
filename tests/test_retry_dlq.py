@@ -306,7 +306,7 @@ def log_records_from(output):
 
 
 def install_script(monkeypatch, channel):
-    monkeypatch.setattr(dlq, "load_settings", lambda: object())
+    monkeypatch.setattr(dlq, "load_settings", lambda env: object())
     monkeypatch.setattr(dlq, "connect", lambda settings: ScriptConnection(channel))
     return channel
 
@@ -421,3 +421,24 @@ def test_purge_with_yes_purges_the_named_queue(monkeypatch, capsys):
     assert dlq.main(["purge", "--dlq", "lms.enrolled.dlq", "--yes"]) == 0
     assert channel.calls == [("purge", "lms.enrolled.dlq")]
     assert "purged lms.enrolled.dlq" in capsys.readouterr().out
+
+
+def test_dlq_command_reads_host_environment(monkeypatch):
+    resolved = {"RABBITMQ_USER": "u", "RABBITMQ_PASSWORD": "p", "RABBITMQ_HOST": "localhost"}
+    seen = []
+
+    class FakeConnection:
+        is_open = False
+
+        def channel(self):
+            return SimpleNamespace(queue_purge=lambda queue: None)
+
+    def fake_connect(settings):
+        seen.append(settings)
+        return FakeConnection()
+
+    monkeypatch.setattr(dlq, "resolve_host_env", lambda: resolved)
+    monkeypatch.setattr(dlq, "connect", fake_connect)
+    assert dlq.main(["purge", "--dlq", "finance.enrolled.dlq", "--yes"]) == 0
+    assert seen[0].rabbitmq_user == "u"
+    assert seen[0].rabbitmq_host == "localhost"

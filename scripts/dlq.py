@@ -14,6 +14,7 @@ from pika.exceptions import NackError, UnroutableError
 
 from common.config import load_settings
 from common.rabbit import connect
+from scripts.verify import resolve_host_env
 
 
 def _headers(properties: Any) -> dict[str, Any]:
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "purge" and not args.yes:
         sys.stderr.write("purge requires --yes\n")
         return 2
-    connection = connect(load_settings())
+    connection = connect(load_settings(resolve_host_env()))
     try:
         channel = connection.channel()
         if args.command == "list":

@@ -10,7 +10,7 @@ DLQ nhận message mà consumer từ chối vĩnh viễn, hoặc message đã h�
 | `analytics.enrolled.q` | `analytics.enrolled.dlq` |
 | `lms.enrolled.q` | `lms.enrolled.dlq` |
 
-Chạy lệnh từ thư mục gốc repo. Cần `RABBITMQ_USER` và `RABBITMQ_PASSWORD` (và `RABBITMQ_HOST` nếu broker không ở host mặc định).
+Chạy lệnh từ thư mục gốc repo sau khi `make venv`. Script tự đọc `.env`; `RABBITMQ_HOST` mặc định là `localhost`, biến môi trường đã đặt được ưu tiên hơn `.env`.
 
 ## Phát hiện
 
@@ -18,7 +18,7 @@ Chạy lệnh từ thư mục gốc repo. Cần `RABBITMQ_USER` và `RABBITMQ_PA
 2. Liệt kê mà không lấy mất message:
 
 ```bash
-python scripts/dlq.py list --dlq finance.enrolled.dlq
+.venv/bin/python -m scripts.dlq list --dlq finance.enrolled.dlq
 ```
 
 Lệnh in `message_id`, header `x-death` và `body`, rồi trả toàn bộ message lại DLQ.
@@ -52,7 +52,7 @@ ORDER BY id;
 Sửa dữ liệu hoặc code trước, rồi mới đưa message trở lại. Replay publish qua default exchange vào **đúng queue gốc**, giữ nguyên body và `message_id`, bỏ header `x-death`. Không publish lại `academic.events`, nếu không mọi subscriber nhận thêm một bản.
 
 ```bash
-python scripts/dlq.py replay --dlq finance.enrolled.dlq --queue finance.enrolled.q --limit 10
+.venv/bin/python -m scripts.dlq replay --dlq finance.enrolled.dlq --queue finance.enrolled.q --limit 10
 ```
 
 Bản trong DLQ chỉ bị ack sau khi broker confirm bản publish. Consumer idempotent theo `event_id`, nên replay một event đã xử lý thành công sẽ thành `duplicate`.
@@ -60,7 +60,7 @@ Bản trong DLQ chỉ bị ack sau khi broker confirm bản publish. Consumer id
 Message hỏng không sửa được thì xóa. Thiếu `--yes` thì lệnh dừng và không xóa:
 
 ```bash
-python scripts/dlq.py purge --dlq finance.enrolled.dlq --yes
+.venv/bin/python -m scripts.dlq purge --dlq finance.enrolled.dlq --yes
 ```
 
 Nếu MySQL chết lâu hơn tổng thời gian retry, message rơi vào DLQ dù nghiệp vụ vẫn đúng. Bật lại DB, kiểm tra `x-death.reason=delivery_limit`, rồi `replay`. Chỉ bật `FAULT_MODE` trên một service khi đang thử lỗi.
