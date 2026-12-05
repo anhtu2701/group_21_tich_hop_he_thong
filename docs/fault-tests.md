@@ -19,6 +19,23 @@ Môi trường trên máy host cho các script trong `scripts/` (tự đọc `.e
 
 Trên Windows PowerShell, thay `.venv/bin/python` bằng `.\.venv\Scripts\python.exe` và gán biến môi trường qua `$env:TEN_BIEN = "..."` trước lệnh `docker compose`.
 
+`scripts.dlq` (dùng ở TC7, TC8) **không** tự đọc `.env`. Đặt biến cho phiên terminal trước khi chạy:
+
+```bash
+export RABBITMQ_HOST=localhost $(grep -E '^RABBITMQ_(USER|PASSWORD)=' .env)
+```
+
+fish: `export RABBITMQ_HOST=localhost (grep -E '^RABBITMQ_(USER|PASSWORD)=' .env)`
+
+PowerShell:
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^RABBITMQ_(USER|PASSWORD)=' } | ForEach-Object { $name, $value = $_ -split '=', 2; Set-Item "env:$name" $value }
+$env:RABBITMQ_HOST = "localhost"
+```
+
+Số liệu của `rabbitmqctl list_queues` cập nhật trễ vài giây, nên chờ khoảng 10 giây sau thao tác rồi mới đọc.
+
 ### Khôi phục chuẩn sau mỗi test case
 
 Thực hiện sau mọi case có thay đổi `FAULT_MODE`, `PROCESSING_DELAY_MS` hoặc dừng container:
@@ -29,6 +46,7 @@ FAULT_MODE=none FAULT_COURSE_CODE= PROCESSING_DELAY_MS=0 MODE=pubsub \
   finance-worker-1 finance-worker-2 finance-worker-3 notification analytics
 
 .venv/bin/python -m scripts.reset --yes
+sleep 10
 docker compose exec rabbitmq rabbitmqctl list_queues name type messages_ready messages_unacknowledged consumers
 ```
 
@@ -56,8 +74,8 @@ Mọi queue chính và DLQ phải có `messages_ready = 0` và `messages_unackno
 4. Chờ worker còn lại nhận bản giao lại và kiểm tra:
    ```bash
    .venv/bin/python -m scripts.verify --run artifacts/tc4-run.json --scenario s2 --services finance,notification,analytics
-   docker compose exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -e \
-     "SELECT id, event_id, worker_id, redelivered, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;"
+   echo "SELECT id, event_id, worker_id, redelivered, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;" | \
+     docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot -t'
    ```
 5. Chạy bước **Khôi phục chuẩn**.
 
@@ -79,9 +97,9 @@ Mọi queue chính và DLQ phải có `messages_ready = 0` và `messages_unackno
 3. Đối chiếu kết quả và truy vấn chống trùng:
    ```bash
    .venv/bin/python -m scripts.verify --run artifacts/tc5-run.json --scenario s2 --services finance,notification,analytics
-   docker compose exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -e \
-     "SELECT id, event_id, worker_id, redelivered, delivery_count, status FROM finance_db.delivery_log ORDER BY id;
-      SELECT id, event_id, student_id, course_code, amount, status FROM finance_db.tuition_charges;"
+   echo "SELECT id, event_id, worker_id, redelivered, delivery_count, status FROM finance_db.delivery_log ORDER BY id;
+      SELECT id, event_id, student_id, course_code, amount, status FROM finance_db.tuition_charges;" | \
+     docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot -t'
    ```
 4. Chạy bước **Khôi phục chuẩn**.
 
@@ -122,8 +140,8 @@ Mọi queue chính và DLQ phải có `messages_ready = 0` và `messages_unackno
    ```
 3. Kiểm tra dòng `rejected` (không retry) và message trong `finance.enrolled.dlq`:
    ```bash
-   docker compose exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -e \
-     "SELECT id, event_id, worker_id, delivery_count, status, error FROM finance_db.delivery_log ORDER BY id;"
+   echo "SELECT id, event_id, worker_id, delivery_count, status, error FROM finance_db.delivery_log ORDER BY id;" | \
+     docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot -t'
    .venv/bin/python -m scripts.dlq list --dlq finance.enrolled.dlq
    ```
 4. Dọn DLQ và DB bằng bước **Khôi phục chuẩn** (`scripts.reset --yes` hoặc `scripts.dlq purge --dlq finance.enrolled.dlq --yes`).
@@ -142,8 +160,8 @@ FAULT_MODE=fail_times FAULT_FAIL_TIMES=2 FAULT_COURSE_CODE=INT0010 PROCESSING_DE
 
 .venv/bin/python -m scripts.load --count 1 --semester 2026-1 --course INT0010 --output artifacts/tc8a-run.json
 .venv/bin/python -m scripts.verify --run artifacts/tc8a-run.json --scenario s2 --services finance,notification,analytics
-docker compose exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -e \
-  "SELECT id, event_id, worker_id, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;"
+echo "SELECT id, event_id, worker_id, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;" | \
+  docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot -t'
 ```
 
 ### TC8b: Vượt giới hạn retry, rơi vào DLQ, khắc phục lỗi và `replay`
@@ -168,8 +186,8 @@ FAULT_MODE=none FAULT_COURSE_CODE= PROCESSING_DELAY_MS=0 MODE=pubsub \
 
 .venv/bin/python -m scripts.dlq replay --dlq finance.enrolled.dlq --queue finance.enrolled.q --limit 10
 .venv/bin/python -m scripts.verify --run artifacts/tc8b-run.json --scenario s2 --services finance,notification,analytics
-docker compose exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql mysql -uroot -e \
-  "SELECT id, event_id, worker_id, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;"
+echo "SELECT id, event_id, worker_id, delivery_count, status, received_at, processed_at FROM finance_db.delivery_log ORDER BY id;" | \
+  docker compose exec -T mysql sh -c 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD exec mysql -uroot -t'
 ```
 
 Chạy bước **Khôi phục chuẩn**.
@@ -186,6 +204,7 @@ Chạy bước **Khôi phục chuẩn**.
 2. Gửi 20 đăng ký và ghi nhận số lượng message trong `finance.enrolled.q` trước khi restart broker:
    ```bash
    .venv/bin/python -m scripts.load --count 20 --semester 2026-1 --output artifacts/tc9-run.json
+   sleep 10
    docker compose exec rabbitmq rabbitmqctl list_queues name type messages_ready messages_unacknowledged consumers
    ```
 3. Khởi động lại container `rabbitmq` (không dùng `make reset` vì lệnh đó xóa volume):

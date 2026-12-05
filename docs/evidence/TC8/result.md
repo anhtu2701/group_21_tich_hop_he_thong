@@ -104,6 +104,10 @@ scenario=s2 expected=1 expect_clean=False
 RESULT: PASS
 ```
 
+## Log khi chạy lại lúc review (2026-12-05)
+
+Tú chạy lại bằng Claude Code theo đúng `docs/fault-tests.md`, kết quả đúng như mong đợi. Log của lần chạy lại: `tc8a-workers.log`, `tc8b-workers.log`, `tc8b-replay.log`. Event ID trong các file này khác với số liệu của lần chạy đầu ở trên.
+
 ## Nhận xét
 
 Xác nhận hành vi thực tế trên RabbitMQ `4.4.1` khớp đúng thông số trong hợp đồng: `x-delivery-limit=3` giao tối đa 4 lần (`delivery_count` 0..3) với cơ chế delayed retry tăng dần (~2s, ~4s, ~6s) trước khi đưa vào DLQ; `notification` và `analytics` hoàn toàn không bị ảnh hưởng khi `finance` gặp lỗi.

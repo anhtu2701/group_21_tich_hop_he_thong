@@ -29,6 +29,8 @@
 
 ![Biểu đồ Prometheus cho TC6](tc6-prometheus-chart.png)
 
+Hình được vẽ từ dữ liệu `query_range` của Prometheus, không phải ảnh chụp Grafana. Script vẽ không nằm trong repo.
+
 Trạng thái queue khi `notification` đang dừng:
 
 ```text

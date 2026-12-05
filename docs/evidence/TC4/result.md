@@ -64,6 +64,10 @@ Truy vấn `finance_db.delivery_log` và `finance_db.tuition_charges`:
 +-----+--------------------------------------+------------+-------------+---------+--------+
 ```
 
+## Log khi chạy lại lúc review (2026-12-05)
+
+Tú chạy lại bằng Claude Code theo đúng `docs/fault-tests.md`, kết quả đúng như mong đợi. Log của lần chạy lại: `workers.log`. Event ID trong các file này khác với số liệu của lần chạy đầu ở trên.
+
 ## Nhận xét
 
 Manual ack (`auto_ack=False`) kết hợp `prefetch=1` đảm bảo message không bị mất khi worker chết giữa chừng trước khi commit và ack; dòng `received` còn sót lại giúp truy vết chính xác worker nào đã gặp sự cố.

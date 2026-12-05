@@ -1,0 +1,16 @@
+message_id=0e59df75-837d-4448-81f6-71dab932f370
+x-death=[{"count": 1, "reason": "delivery_limit", "queue": "finance.enrolled.q", "time": "2026-12-05 07:40:14+00:00", "exchange": "academic.events", "routing-keys": ["student.enrolled"]}]
+body={"event_id": "0e59df75-837d-4448-81f6-71dab932f370", "event_type": "student.enrolled", "version": 1, "occurred_at": "2026-12-05T07:40:02.311Z", "source": "academic", "data": {"enrollment_id": "ENR-c022aa9350ef", "student_id": "SV001", "student_name": "Sinh vien gia lap 001", "email": "sv001@example.test", "course_code": "INT0010", "credits": 2, "semester": "2026-1"}}
+replayed=1
+scenario=s2 expected=1 expect_clean=False
+[finance] PASS queue=finance.enrolled.q success=1/1 missing=0 duplicate_success=0
+  workers: finance-worker-1=1
+  stats: redelivered=3 duplicate=0 retry=4 rejected=0 received=0
+  tuition_charges: ok=1/1 missing=0 duplicate=0
+[notification] PASS queue=notification.enrolled.q success=1/1 missing=0 duplicate_success=0
+  workers: notification=1
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+[analytics] PASS queue=analytics.enrolled.q success=1/1 missing=0 duplicate_success=0
+  workers: analytics=1
+  stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
+RESULT: PASS

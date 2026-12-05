@@ -65,6 +65,10 @@ Truy vấn `finance_db.delivery_log`, `finance_db.processed_events` và `finance
 +-----+--------------------------------------+------------+-------------+---------+--------+
 ```
 
+## Log khi chạy lại lúc review (2026-12-05)
+
+Tú chạy lại bằng Claude Code theo đúng `docs/fault-tests.md`, kết quả đúng như mong đợi. Log của lần chạy lại: `workers.log`. Event ID trong các file này khác với số liệu của lần chạy đầu ở trên.
+
 ## Nhận xét
 
 Chứng minh đúng mô hình tích hợp at-least-once delivery kết hợp idempotent consumer qua khóa chính `(consumer_name, event_id)` trên bảng `processed_events`, không cần ràng buộc `UNIQUE` trên `tuition_charges.event_id`.
