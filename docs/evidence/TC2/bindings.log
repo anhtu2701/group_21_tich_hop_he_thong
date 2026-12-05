@@ -1,0 +1,4 @@
+source_name	destination_name	routing_key
+academic.events	finance.enrolled.q	student.enrolled
+academic.events	notification.enrolled.q	student.enrolled
+academic.events	analytics.enrolled.q	student.enrolled

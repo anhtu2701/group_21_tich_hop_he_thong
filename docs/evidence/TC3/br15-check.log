@@ -1,0 +1,8 @@
+batch_a_ids=5 found_in_lms_log=0
+batch_b_ids=10 found_in_lms_log=10
+--- batch A event_id
+1d2a3ba6-f367-481d-9687-2f2839db53d6
+31b7c6c2-6c62-4c0d-be86-c1dafff47ae0
+5dfbe399-d224-4b15-8aff-71bf26908f43
+79e7182d-a837-4728-b071-9836cd3f9d6e
+e2f3f40e-8dd4-48ad-84c7-16d1ea5faa10

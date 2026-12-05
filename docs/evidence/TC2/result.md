@@ -1,16 +1,16 @@
 # TC2: Pub/Sub
 
-- Ngày chạy: 2026-12-05 (giờ VN; artifact run-20261204T165916Z.json có timestamp UTC 2026-12-04T16:58:33Z)
-- Người chạy: Phương Anh
+- Ngày chạy: 2026-12-05 (chạy lại khi review, khoảng 14:17 giờ VN)
+- Người chạy: Phương Anh (lần đầu); Tú chạy lại khi review bằng Claude Code. Log và số liệu dưới đây là của lần chạy lại
 - Commit: e88a470
-- Phiên bản RabbitMQ: 4.4 (`rabbitmq:4.4-management`)
+- Phiên bản RabbitMQ: 4.4.1
 
 ## Bước thực hiện
 
-1. Khởi động stack với `MODE=pubsub`, profile `core` và `pubsub`.
-2. Nạp 20 đăng ký.
-3. Chạy `verify --scenario s2 --services finance,notification,analytics`.
-4. Kiểm tra binding của `academic.events`, Mailpit và số liệu Analytics.
+1. Khởi động stack trên volume mới với `MODE=pubsub`, profile `core` và `pubsub`; chạy `scripts.reset --yes` và xóa hộp thư Mailpit.
+2. `scripts.load --count 20 --semester 2026-1`.
+3. `scripts.verify --scenario s2 --services finance,notification,analytics --expect-clean`.
+4. Lấy binding của `academic.events`, số mail trong Mailpit và bảng `analytics_db.course_stats`.
 
 ## Kết quả mong đợi
 
@@ -18,14 +18,12 @@ Finance, Notification và Analytics mỗi service nhận đủ 20 event ID. Tron
 
 ## Kết quả thực tế
 
-Ngày trong header được điền theo yêu cầu. Lưu ý: `verify-s2.log` không chứa timestamp; artifact `run-20261204T165916Z.json` có `run_id` với timestamp UTC `2026-12-04T16:58:33Z`, tương đương 2026-12-04 23:58:33 giờ VN, nên artifact này không xác nhận ngày 2026-12-05.
-
-Output nguyên văn từ `verify-s2.log`:
+`verify-s2.log`:
 
 ```text
-scenario=s2 expected=20 expect_clean=False
+scenario=s2 expected=20 expect_clean=True
 [finance] PASS queue=finance.enrolled.q success=20/20 missing=0 duplicate_success=0
-  workers: finance-worker-1=7, finance-worker-2=7, finance-worker-3=6
+  workers: finance-worker-1=6, finance-worker-2=7, finance-worker-3=7
   stats: redelivered=0 duplicate=0 retry=0 rejected=0 received=0
   tuition_charges: ok=20/20 missing=0 duplicate=0
 [notification] PASS queue=notification.enrolled.q success=20/20 missing=0 duplicate_success=0
@@ -37,18 +35,52 @@ scenario=s2 expected=20 expect_clean=False
 RESULT: PASS
 ```
 
-Output nguyên văn từ `analytics-count.log` không có nội dung. Ảnh Analytics hiển thị `total_processed` bằng `20`; `verify-s2.log` cũng ghi nhận Analytics thành công `20/20`.
+`bindings.log`:
+
+```text
+source_name	destination_name	routing_key
+academic.events	finance.enrolled.q	student.enrolled
+academic.events	notification.enrolled.q	student.enrolled
+academic.events	analytics.enrolled.q	student.enrolled
+```
+
+`mailpit-count.log`:
+
+```text
+mailpit_total=20
+```
+
+`analytics-count.log`:
+
+```text
++-------------+----------+------------------+
+| course_code | semester | enrollment_count |
++-------------+----------+------------------+
+| INT0001     | 2026-1   |                2 |
+| INT0002     | 2026-1   |                2 |
+| INT0003     | 2026-1   |                2 |
+| INT0004     | 2026-1   |                2 |
+| INT0005     | 2026-1   |                2 |
+| INT0006     | 2026-1   |                2 |
+| INT0007     | 2026-1   |                2 |
+| INT0008     | 2026-1   |                2 |
+| INT0009     | 2026-1   |                2 |
+| INT0010     | 2026-1   |                2 |
++-------------+----------+------------------+
++-----------------+
+| total_processed |
++-----------------+
+|              20 |
++-----------------+
+```
 
 ## Bằng chứng
 
-- `bindings.png`
-- `mailpit.png`
-- `analytics.png`
-- `verify-s2.log`
-- `analytics-count.log`
+- `verify-s2.log`, `bindings.log`, `mailpit-count.log`, `analytics-count.log`
+- `bindings.png`, `mailpit.png`, `analytics.png`: ảnh chụp từ lần chạy đầu của Phương Anh
 
 ## Nhận xét
 
-Hệ thống kết hợp hai mô hình. Pub/Sub dùng exchange `academic.events` fan-out sự kiện đến ba queue độc lập của `finance`, `notification` và `analytics`; từng service nhận đủ 20 event ID. Bên trong queue Finance, ba worker cạnh tranh xử lý một message: kết quả 7, 7 và 6 cho thấy tải được chia giữa nhóm worker, trong khi mỗi event ID chỉ có một lần success. Đây là Work Queue nội bộ của Finance cùng lúc với Pub/Sub giữa các service.
+Hệ thống kết hợp hai mô hình. Exchange `academic.events` đưa mỗi sự kiện đến ba queue độc lập, nên từng service nhận đủ 20 event ID. Bên trong queue Finance, ba worker cạnh tranh (6, 7, 7) và mỗi event ID chỉ có một lần success.
 
 ## Kết luận: PASS
