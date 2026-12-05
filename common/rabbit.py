@@ -1,3 +1,4 @@
+import socket
 import sys
 import time
 
@@ -27,7 +28,7 @@ def connect(settings: Settings, attempts: int = 30) -> BlockingConnection:
     for attempt in range(1, attempts + 1):
         try:
             return pika.BlockingConnection(parameters)
-        except AMQPConnectionError as exc:
+        except (AMQPConnectionError, socket.gaierror) as exc:
             if attempt == attempts:
                 raise
             sys.stderr.write(f"rabbitmq not ready (attempt {attempt}/{attempts}): {exc!r}\n")

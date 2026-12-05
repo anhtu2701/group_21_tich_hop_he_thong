@@ -1,3 +1,4 @@
+import socket
 import sys
 import time
 import traceback
@@ -263,6 +264,6 @@ def run_consumer(
             if exc.reply_code in FATAL_CHANNEL_CODES:
                 raise
             sys.stderr.write(f"channel closed by broker, reconnecting: {exc!r}\n")
-        except AMQPConnectionError as exc:
+        except (AMQPConnectionError, socket.gaierror) as exc:
             sys.stderr.write(f"rabbitmq connection lost, reconnecting: {exc!r}\n")
         time.sleep(RECONNECT_DELAY_SECONDS)

@@ -1,3 +1,5 @@
+import socket
+
 import pika
 import pytest
 
@@ -95,3 +97,18 @@ def test_connect_gives_up(monkeypatch, settings):
     monkeypatch.setattr(rabbit.time, "sleep", lambda s: None)
     with pytest.raises(pika.exceptions.AMQPConnectionError):
         rabbit.connect(settings, attempts=2)
+
+
+def test_connect_retries_while_broker_host_is_unresolvable(monkeypatch, settings):
+    calls = []
+
+    def fake(parameters):
+        calls.append(parameters)
+        if len(calls) < 3:
+            raise socket.gaierror(-3, "Temporary failure in name resolution")
+        return "connection"
+
+    monkeypatch.setattr(rabbit.pika, "BlockingConnection", fake)
+    monkeypatch.setattr(rabbit.time, "sleep", lambda s: None)
+    assert rabbit.connect(settings, attempts=3) == "connection"
+    assert len(calls) == 3
