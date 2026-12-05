@@ -1,0 +1,15 @@
+=== BEFORE LMS ===
+2026-12-05T07:16:59Z
+2026-12-05T07:16:47.79050916Z sha256:c7eb03077c4eca4c2b97576a5be05e9cab9f89c2a2fb5a422cd1a84ea61e0699
+=== AFTER LMS ===
+2026-12-05T07:17:12Z
+2026-12-05T07:16:47.79050916Z sha256:c7eb03077c4eca4c2b97576a5be05e9cab9f89c2a2fb5a422cd1a84ea61e0699
+=== git diff --stat b97b62f^1 b97b62f -- academic common ===
+=== git diff --stat b97b62f^1 b97b62f ===
+ docker-compose.yml      | 32 ++++++++++++++++++++
+ lms/__init__.py         |  0
+ lms/handler.py          | 11 +++++++
+ lms/worker.py           | 24 +++++++++++++++
+ notification/handler.py |  2 +-
+ tests/test_lms.py       | 77 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 145 insertions(+), 1 deletion(-)
