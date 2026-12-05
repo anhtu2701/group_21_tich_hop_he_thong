@@ -1,4 +1,5 @@
 import json
+import socket
 from types import SimpleNamespace
 
 import pymysql
@@ -314,3 +315,21 @@ def test_run_consumer_initializes_metrics_before_serving(monkeypatch, settings):
     monkeypatch.setattr(consumer, "_consume", lambda *args: order.append(("consume",)))
     consumer.run_consumer(settings, "finance", "q", "dlq", lambda c, e: None)
     assert order == [("init", "finance"), ("serve", settings.metrics_port), ("consume",)]
+
+
+def test_run_consumer_keeps_reconnecting_while_broker_host_is_unresolvable(monkeypatch, settings, capsys):
+    attempts = []
+
+    def consume(*args):
+        attempts.append(args)
+        if len(attempts) == 1:
+            raise socket.gaierror(-3, "Temporary failure in name resolution")
+
+    monkeypatch.setattr(consumer, "initialize_metrics", lambda service: None)
+    monkeypatch.setattr(consumer, "start_metrics_server", lambda port: None)
+    monkeypatch.setattr(consumer, "_consume", consume)
+    monkeypatch.setattr(consumer.time, "sleep", lambda s: None)
+    consumer.run_consumer(settings, "finance", "q", "dlq", lambda c, e: None)
+    assert len(attempts) == 2
+    assert "reconnecting" in capsys.readouterr().err
+

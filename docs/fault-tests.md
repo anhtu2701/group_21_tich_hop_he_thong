@@ -19,21 +19,6 @@ Môi trường trên máy host cho các script trong `scripts/` (tự đọc `.e
 
 Trên Windows PowerShell, thay `.venv/bin/python` bằng `.\.venv\Scripts\python.exe` và gán biến môi trường qua `$env:TEN_BIEN = "..."` trước lệnh `docker compose`.
 
-`scripts.dlq` (dùng ở TC7, TC8) **không** tự đọc `.env`. Đặt biến cho phiên terminal trước khi chạy:
-
-```bash
-export RABBITMQ_HOST=localhost $(grep -E '^RABBITMQ_(USER|PASSWORD)=' .env)
-```
-
-fish: `export RABBITMQ_HOST=localhost (grep -E '^RABBITMQ_(USER|PASSWORD)=' .env)`
-
-PowerShell:
-
-```powershell
-Get-Content .env | Where-Object { $_ -match '^RABBITMQ_(USER|PASSWORD)=' } | ForEach-Object { $name, $value = $_ -split '=', 2; Set-Item "env:$name" $value }
-$env:RABBITMQ_HOST = "localhost"
-```
-
 Số liệu của `rabbitmqctl list_queues` cập nhật trễ vài giây, nên chờ khoảng 10 giây sau thao tác rồi mới đọc.
 
 ### Khôi phục chuẩn sau mỗi test case
