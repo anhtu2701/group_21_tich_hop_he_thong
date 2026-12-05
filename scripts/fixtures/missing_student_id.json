@@ -1,0 +1,15 @@
+{
+  "event_id": "0f4c7a9e-5d2b-4e81-9a63-1c8e4b7d2f90",
+  "event_type": "student.enrolled",
+  "version": 1,
+  "occurred_at": "2026-12-05T00:00:00.000Z",
+  "source": "academic",
+  "data": {
+    "enrollment_id": "ENR-0f4c7a9e5d2b",
+    "student_name": "Sinh vien gia lap 001",
+    "email": "sv001@example.test",
+    "course_code": "INT0001",
+    "credits": 2,
+    "semester": "2026-1"
+  }
+}
